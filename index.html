@@ -738,8 +738,8 @@ function viewSetup(){if(!S.draft){S.draft=draftFrom();S.dirty=false}const d=S.dr
       return '<div class="stack" style="gap:4px"><div><b>'+esc(g.name)+'</b> · '+rs.length+' team'+(rs.length===1?'':'s')+(wait?' · <b>'+wait+' not yet in the draw</b>':'')+'</div>'+
         (rs.length?'<div class="small">'+rs.map(r=>{const ps=fullPlayers(r.id,{id:r.id});const miss=ps.filter(p=>!p.dob||!p.nat).length;const over=ps.filter(p=>ageWarn(g.key,p.dob)).length;
           return esc(r.name)+' <span class="muted">('+esc(r.school||"no school")+') · '+ps.length+' players'+(miss?' · '+miss+' missing details':'')+(over?' · '+over+' over age':'')+(r.inDraw?'':' · waiting')+'</span>'}).join("<br>")+'</div>':'')+'</div>'}).join("")+
-    '<div class="row wrap"><button class="btn" data-act="bringin"'+(recs.some(r=>!r.inDraw)?'':' disabled')+'>Add entered teams and draw pools</button><button class="btn" data-act="dlplayers">Download all players</button></div>'+
-    '<div class="small muted">Close entries first, then add entered teams: each grade\'s pools are drawn at random, keeping teams from the same school apart. Check the draw below, then press <b>Save setup</b>.</div></section>'}
+    '<div class="row wrap"><button class="btn" data-act="dlplayers">Download all players</button></div>'+
+    '<div class="small muted">Entered teams wait here. Once entries close and the final numbers are known, the tournament format and draw will be set up.</div></section>'}
   out+='<section class="card stack"><h2>Referees</h2><label class="f">One per line: name, then email<textarea data-list="referees" rows="5" placeholder="Ahmed Khan, ahmed@school.ae&#10;Sarah Lee, sarah@school.ae">'+esc(d.refLines||"")+'</textarea></label>'+
     '<div class="small muted">Names are used to assign games. Referees with an email can log in and enter scores: they create an account on the Login tab with that email. Without an email listed, a login can\'t score.</div></section>';
   d.grades.forEach((g,gi)=>{const M=model(d,gi);
