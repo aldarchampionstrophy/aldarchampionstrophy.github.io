@@ -194,6 +194,12 @@ body{margin:0}
 .plrow .acts{display:flex;gap:6px;align-items:center}
 .plrow .mv{width:auto;max-width:190px;font-size:13px}
 .plrow>*{min-width:0}.plrow .mv{min-width:0}
+.plhead,.plrow3{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr) minmax(0,1.1fr) auto;gap:6px;align-items:center}
+.plrow3>*{min-width:0}.plrow3 .acts{display:flex;gap:6px;align-items:center}.plrow3 .mv{width:auto;max-width:150px;font-size:13px}
+.plrow3 .warnline{grid-column:1/-1;color:#B45309}.plrow3.bad{background:#FDECEC;border-radius:8px;padding:4px}
+.plrow3 [aria-invalid="true"]{border-color:#C62828;box-shadow:0 0 0 1px #C62828}
+.row.wrap{flex-wrap:wrap}
+@media (max-width:640px){.plhead{display:none}.plrow3{grid-template-columns:minmax(0,1fr) minmax(0,1fr);padding-bottom:8px;border-bottom:1px solid var(--line,#ddd)}.plrow3>input:first-child{grid-column:1/-1}.plrow3 .acts{grid-column:1/-1}}
 @media (max-width:620px){.plrow{grid-template-columns:minmax(0,1fr)}.plrow .acts{grid-column:1;justify-content:flex-end;min-width:0}.plrow .acts:empty{display:none}.plrow .mv{flex:1 1 0;width:0;max-width:none}}
 .linkrow{display:flex;flex-wrap:wrap;gap:6px}
 .follow{max-width:460px}
@@ -253,7 +259,8 @@ const S={db:null,auth:null,authUser:null,loginErr:"",cfg:null,cfgLoaded:false,ga
   refName:lsGet("ff.ref")||"", teamPick:lsGet("ff.teampick")||"", follow:(()=>{try{return JSON.parse(lsGet("ff.follow")||"null")}catch(e){return null}})(), refMine:lsGet("ff.mine")!=="0", openGame:null,
   draft:null,dirty:false, state:"connecting", confirm:null,
   access:null, accessAll:{}, accessLoaded:false, rosters:{}, teamDraft:{}, teamDirty:{}, rosterDirty:{},
-  loginMode:"login", loginMsg:"", lgEmail:"", unsubAcc:null, unsubAll:null};
+  loginMode:"login", loginMsg:"", lgEmail:"", unsubAcc:null, unsubAll:null,
+  entries:{}, priv:{}, privUnsub:{}, unsubPrivAll:null, newGrade:"", showMiss:{}};
 
 /* ---------- helpers ---------- */
 const $=s=>document.querySelector(s);
@@ -376,8 +383,68 @@ function allGames(c){const out=[];c.grades.forEach((g,gi)=>{const M=model(c,gi);
 function findGame(id){return allGames(cfg()).find(x=>x.id===id)}
 function myEmail(){return S.authUser&&S.authUser.email?S.authUser.email.toLowerCase():""}
 function isRef(){return S.isAdmin||!!(S.access&&S.access.referee)}
-function myTeams(){return (S.access&&S.access.teams)||[]}
-function findTeam(id,c){c=c||cfg();for(let gi=0;gi<c.grades.length;gi++){const ts=c.grades[gi].teams||[];const ti=ts.findIndex(t=>t.id===id);if(ti>=0)return{gi,ti,g:c.grades[gi],t:ts[ti]}}return null}
+function mySchool(){return (S.access&&S.access.school)||""}
+function myTeams(){const a=S.access||{};const ids=new Set(a.teams||[]);const sc=mySchool();const c=cfg();
+  if(S.isAdmin){c.grades.forEach(g=>(g.teams||[]).forEach(t=>t.id&&ids.add(t.id)));Object.keys(S.entries).forEach(id=>ids.add(id))}
+  else if(sc){Object.entries(S.entries).forEach(([id,e])=>{if(e.school===sc)ids.add(id)})}
+  return [...ids].filter(id=>findTeam(id,c))}
+function hasTeamTab(){return !!(S.authUser&&(myTeams().length||mySchool()))}
+function findTeam(id,c){c=c||cfg();for(let gi=0;gi<c.grades.length;gi++){const ts=c.grades[gi].teams||[];const ti=ts.findIndex(t=>t.id===id);if(ti>=0)return{gi,ti,g:c.grades[gi],t:ts[ti],inDraw:true}}
+  const e=S.entries&&S.entries[id];if(e){const gi=c.grades.findIndex(g=>g.key===e.grade);if(gi>=0)return{gi,ti:-1,g:c.grades[gi],t:{id,name:e.name,school:e.school},inDraw:false}}return null}
+/* ---------- players: date of birth and nationality ---------- */
+const NATIONS=["United Arab Emirates", "Afghanistan", "Albania", "Algeria", "Andorra", "Angola", "Antigua and Barbuda", "Argentina", "Armenia", "Australia", "Austria", "Azerbaijan", "Bahamas", "Bahrain", "Bangladesh", "Barbados", "Belarus", "Belgium", "Belize", "Benin", "Bhutan", "Bolivia", "Bosnia and Herzegovina", "Botswana", "Brazil", "Brunei", "Bulgaria", "Burkina Faso", "Burundi", "Cambodia", "Cameroon", "Canada", "Cape Verde", "Central African Republic", "Chad", "Chile", "China", "Colombia", "Comoros", "Congo", "Costa Rica", "Croatia", "Cuba", "Cyprus", "Czech Republic", "Democratic Republic of the Congo", "Denmark", "Djibouti", "Dominica", "Dominican Republic", "Ecuador", "Egypt", "El Salvador", "Equatorial Guinea", "Eritrea", "Estonia", "Eswatini", "Ethiopia", "Fiji", "Finland", "France", "Gabon", "Gambia", "Georgia", "Germany", "Ghana", "Greece", "Grenada", "Guatemala", "Guinea", "Guinea-Bissau", "Guyana", "Haiti", "Honduras", "Hong Kong", "Hungary", "Iceland", "India", "Indonesia", "Iran", "Iraq", "Ireland", "Italy", "Ivory Coast", "Jamaica", "Japan", "Jordan", "Kazakhstan", "Kenya", "Kiribati", "Kosovo", "Kuwait", "Kyrgyzstan", "Laos", "Latvia", "Lebanon", "Lesotho", "Liberia", "Libya", "Liechtenstein", "Lithuania", "Luxembourg", "Madagascar", "Malawi", "Malaysia", "Maldives", "Mali", "Malta", "Marshall Islands", "Mauritania", "Mauritius", "Mexico", "Micronesia", "Moldova", "Monaco", "Mongolia", "Montenegro", "Morocco", "Mozambique", "Myanmar", "Namibia", "Nauru", "Nepal", "Netherlands", "New Zealand", "Nicaragua", "Niger", "Nigeria", "North Korea", "North Macedonia", "Norway", "Oman", "Pakistan", "Palau", "Palestine", "Panama", "Papua New Guinea", "Paraguay", "Peru", "Philippines", "Poland", "Portugal", "Qatar", "Romania", "Russia", "Rwanda", "Saint Kitts and Nevis", "Saint Lucia", "Saint Vincent and the Grenadines", "Samoa", "San Marino", "Sao Tome and Principe", "Saudi Arabia", "Senegal", "Serbia", "Seychelles", "Sierra Leone", "Singapore", "Slovakia", "Slovenia", "Solomon Islands", "Somalia", "South Africa", "South Korea", "South Sudan", "Spain", "Sri Lanka", "Sudan", "Suriname", "Sweden", "Switzerland", "Syria", "Taiwan", "Tajikistan", "Tanzania", "Thailand", "Timor-Leste", "Togo", "Tonga", "Trinidad and Tobago", "Tunisia", "Turkey", "Turkmenistan", "Tuvalu", "Uganda", "Ukraine", "United Kingdom", "United States", "Uruguay", "Uzbekistan", "Vanuatu", "Vatican City", "Venezuela", "Vietnam", "Yemen", "Zambia", "Zimbabwe"];
+const NAT_ALIAS={"uae":"United Arab Emirates","u.a.e.":"United Arab Emirates","emirati":"United Arab Emirates","usa":"United States","us":"United States","u.s.":"United States","america":"United States","american":"United States","united states of america":"United States","uk":"United Kingdom","great britain":"United Kingdom","britain":"United Kingdom","british":"United Kingdom","english":"United Kingdom","england":"United Kingdom","scottish":"United Kingdom","scotland":"United Kingdom","welsh":"United Kingdom","wales":"United Kingdom","northern ireland":"United Kingdom","indian":"India","pakistani":"Pakistan","filipino":"Philippines","filipina":"Philippines","egyptian":"Egypt","jordanian":"Jordan","lebanese":"Lebanon","syrian":"Syria","saudi":"Saudi Arabia","ksa":"Saudi Arabia","canadian":"Canada","australian":"Australia","south african":"South Africa","irish":"Ireland","french":"France","german":"Germany","russian":"Russia","chinese":"China","korean":"South Korea","korea":"South Korea","japanese":"Japan","new zealander":"New Zealand","kiwi":"New Zealand","nz":"New Zealand","sudanese":"Sudan","palestinian":"Palestine","iraqi":"Iraq","iranian":"Iran","omani":"Oman","bahraini":"Bahrain","kuwaiti":"Kuwait","qatari":"Qatar","yemeni":"Yemen","moroccan":"Morocco","tunisian":"Tunisia","algerian":"Algeria","libyan":"Libya","bangladeshi":"Bangladesh","sri lankan":"Sri Lanka","nepali":"Nepal","nepalese":"Nepal","italian":"Italy","spanish":"Spain","dutch":"Netherlands","holland":"Netherlands","brazilian":"Brazil","mexican":"Mexico","turkish":"Turkey","turkiye":"Turkey","nigerian":"Nigeria","kenyan":"Kenya","ukrainian":"Ukraine","greek":"Greece","portuguese":"Portugal","swedish":"Sweden","norwegian":"Norway","danish":"Denmark","finnish":"Finland","swiss":"Switzerland","belgian":"Belgium","austrian":"Austria","polish":"Poland","romanian":"Romania","hungarian":"Hungary","czech":"Czech Republic","czechia":"Czech Republic","serbian":"Serbia","croatian":"Croatia","bulgarian":"Bulgaria","argentinian":"Argentina","argentine":"Argentina","colombian":"Colombia","chilean":"Chile","peruvian":"Peru","venezuelan":"Venezuela","cuban":"Cuba","jamaican":"Jamaica","ghanaian":"Ghana","ethiopian":"Ethiopia","somali":"Somalia","ugandan":"Uganda","tanzanian":"Tanzania","zimbabwean":"Zimbabwe","zambian":"Zambia","malaysian":"Malaysia","indonesian":"Indonesia","singaporean":"Singapore","thai":"Thailand","vietnamese":"Vietnam","afghan":"Afghanistan","kazakh":"Kazakhstan","uzbek":"Uzbekistan","azerbaijani":"Azerbaijan","armenian":"Armenia","georgian":"Georgia","cypriot":"Cyprus","maltese":"Malta","mauritian":"Mauritius","emirates":"United Arab Emirates","cote d'ivoire":"Ivory Coast","côte d'ivoire":"Ivory Coast","drc":"Democratic Republic of the Congo","burma":"Myanmar","macedonia":"North Macedonia","swaziland":"Eswatini","east timor":"Timor-Leste","holy see":"Vatican City"};
+function natMatch(v){v=String(v||"").trim().replace(/\s+/g," ");if(!v)return "";const l=v.toLowerCase();return NATIONS.find(n=>n.toLowerCase()===l)||NAT_ALIAS[l]||""}
+function natOptions(sel){return NATIONS.map(n=>'<option'+(n===sel?' selected':'')+'>'+esc(n)+'</option>').join("")}
+function isoOf(y,m,d){const dt=new Date(Date.UTC(y,m-1,d));if(isNaN(dt)||dt.getUTCFullYear()!==y||dt.getUTCMonth()!==m-1||dt.getUTCDate()!==d)return "";if(y<1990||dt>new Date())return "";return dt.toISOString().slice(0,10)}
+function dobParse(v){if(v==null||v==="")return "";if(typeof v==="number"&&window.XLSX){const o=XLSX.SSF.parse_date_code(v);return o?isoOf(o.y,o.m,o.d):""}
+  if(v instanceof Date&&!isNaN(v))return isoOf(v.getFullYear(),v.getMonth()+1,v.getDate());v=String(v).trim();let m=/^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(v);if(m)return isoOf(+m[1],+m[2],+m[3]);
+  m=/^(\d{1,2})[\/.\- ](\d{1,2})[\/.\- ](\d{2}|\d{4})$/.exec(v);if(m){let y=+m[3];if(y<100)y+=2000;return isoOf(y,+m[2],+m[1])}return ""}
+function dobShow(s){if(!s||!/^\d{4}-\d{2}-\d{2}$/.test(s))return "";const [y,m,d]=s.split("-");return d+"/"+m+"/"+y}
+function ageWarn(gkey,dob){const cut=(cfg().ageCut||{})[gkey];if(!cut||!dob)return "";return dob<cut?"Born before "+dobShow(cut)+": over age for this age group":""}
+function fullPlayers(id,t){const pr=S.priv[id];if(pr&&pr.players)return pr.players.map(p=>({name:p.name||"",dob:p.dob||"",nat:p.nat||""}));return playersOf(t||{id}).map(p=>({name:p.name||"",dob:"",nat:""}))}
+function cleanName(s){return String(s||"").trim().replace(/\s+/g," ")}
+function syncPriv(){if(!S.db||!S.authUser)return;
+  if(S.isAdmin){if(!S.unsubPrivAll)S.unsubPrivAll=S.db.collection("private").onSnapshot(x=>{const p={};x.docs.forEach(d=>{p[d.id]=d.data()});S.priv=p;render()},()=>{});return}
+  myTeams().forEach(id=>{if(S.privUnsub[id])return;S.privUnsub[id]=S.db.doc("private/"+id).onSnapshot(d=>{S.priv[id]=d.exists?d.data():null;render()},()=>{})})}
+function stopPriv(){Object.values(S.privUnsub||{}).forEach(f=>{try{f()}catch(e){}});S.privUnsub={};if(S.unsubPrivAll){S.unsubPrivAll();S.unsubPrivAll=null}S.priv={}}
+function shuffle(a){a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a}
+// random pools, teams from the same school kept apart where the numbers allow
+function drawTeams(teams){const sh=gradeShape({teams});if(!sh.ok)return shuffle(teams);const sizes=sh.pools.map(p=>p.teams.length);const pools=sizes.map(()=>[]);
+  const key=t=>String(t.school||t.name||"").trim().toLowerCase();const by={};shuffle(teams).forEach(t=>{(by[key(t)]=by[key(t)]||[]).push(t)});
+  Object.values(by).sort((a,b)=>b.length-a.length).forEach(gr=>gr.forEach(t=>{let c=pools.map((p,i)=>i).filter(i=>pools[i].length<sizes[i]);
+    const apart=c.filter(i=>!pools[i].some(x=>key(x)===key(t)));if(apart.length)c=apart;const mn=Math.min(...c.map(i=>pools[i].length));c=c.filter(i=>pools[i].length===mn);
+    pools[c[Math.floor(Math.random()*c.length)]].push(t)}));return [].concat(...pools)}
+function bringIn(d){const inCfg=new Set();d.grades.forEach(g=>(g.teams||[]).forEach(t=>inCfg.add(t.id)));let added=0;
+  d.grades.forEach(g=>{const ents=Object.entries(S.entries).filter(([id,e])=>e.grade===g.key&&!inCfg.has(id)).map(([id,e])=>({id,name:e.name,school:e.school,players:clone(playersOf({id})),coachEmails:""}));
+    if(!ents.length)return;added+=ents.length;g.teams=drawTeams((g.teams||[]).filter(t=>String(t.name||"").trim()).concat(ents))});return added}
+function teamRecs(){const c=cfg();const recs=[];c.grades.forEach(g=>(g.teams||[]).forEach(t=>t.id&&recs.push({g,id:t.id,name:t.name,school:t.school||(S.entries[t.id]||{}).school||"",inDraw:true})));
+  Object.entries(S.entries).forEach(([id,e])=>{if(recs.some(r=>r.id===id))return;const g=c.grades.find(x=>x.key===e.grade);if(g)recs.push({g,id,name:e.name,school:e.school,inDraw:false})});return recs}
+function xlsxName(s){return String(s).replace(/[^\w\- ]+/g,"").replace(/\s+/g," ").trim()||"team"}
+function teamTemplate(id){const f=findTeam(id);if(!f||!window.XLSX){toast("The spreadsheet tool didn't load. Refresh the page and try again.");return}
+  const P=(S.teamDraft[id]||fullPlayers(id,f.t)).filter(p=>cleanName(p.name));
+  const rows=[["Player name","Date of birth (DD/MM/YYYY)","Nationality"]].concat(P.map(p=>[cleanName(p.name),dobShow(dobParse(p.dob)),natMatch(p.nat)||p.nat||""]));
+  while(rows.length<31)rows.push(["","",""]);
+  const ws=XLSX.utils.aoa_to_sheet(rows);ws["!cols"]=[{wch:30},{wch:26},{wch:30}];
+  for(let r=1;r<rows.length;r++){const a=XLSX.utils.encode_cell({r,c:1});ws[a]={t:"s",v:String(rows[r][1]||""),z:"@"}}
+  const info=XLSX.utils.aoa_to_sheet([["How to fill in this sheet"],[""],["Team: "+f.t.name+" ("+f.g.name+")"],[""],["1. One player per row on the Players tab."],["2. Every player needs a name, a date of birth and a nationality."],["3. Write dates of birth as DD/MM/YYYY, for example 14/03/2013."],["4. Nationality must be a country from the Nationalities tab, for example United Arab Emirates."],["5. Save the file, then on the website go to My Team and press Upload spreadsheet on this team."],["6. Check the list on screen and press Save team list."]]);info["!cols"]=[{wch:100}];
+  const nat=XLSX.utils.aoa_to_sheet([["Nationalities"]].concat(NATIONS.map(n=>[n])));nat["!cols"]=[{wch:40}];
+  const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,"Players");XLSX.utils.book_append_sheet(wb,info,"Instructions");XLSX.utils.book_append_sheet(wb,nat,"Nationalities");
+  XLSX.writeFile(wb,xlsxName(f.t.name+" "+f.g.name)+" players.xlsx")}
+function readTeamSheet(buf){if(!window.XLSX)throw new Error("the spreadsheet reader didn't load");const wb=XLSX.read(buf,{type:"array"});
+  const sh=wb.Sheets["Players"]||wb.Sheets[wb.SheetNames[0]];const rows=XLSX.utils.sheet_to_json(sh,{header:1,defval:"",raw:true});
+  let h=rows.findIndex(r=>r.some(c=>/player|name/i.test(String(c))));if(h<0)h=-1;const hd=h>=0?rows[h].map(x=>String(x).toLowerCase()):[];
+  const ci=(re,d)=>{const i=hd.findIndex(x=>re.test(x));return i<0?d:i};const cN=ci(/name/,0),cD=ci(/birth|dob/,1),cX=ci(/nation|country/,2);
+  const out=[],probs=[];rows.slice(h+1).forEach(r=>{const name=cleanName(r[cN]);if(!name)return;const dob=dobParse(r[cD]);const nat=natMatch(r[cX]);
+    if(!dob)probs.push(name+": date of birth"+(String(r[cD]||"").trim()?' "'+String(r[cD]).trim()+'" not understood':" missing"));
+    if(!nat)probs.push(name+": nationality"+(String(r[cX]||"").trim()?' "'+String(r[cX]).trim()+'" not recognised':" missing"));
+    out.push({name,dob,nat:nat||cleanName(r[cX])})});return{out,probs}}
+function exportPlayers(){if(!window.XLSX){toast("The spreadsheet tool didn't load. Refresh and try again.");return}
+  const rows=[["Age group","Team","School","In draw","Player name","Date of birth","Nationality","Age check"]];
+  teamRecs().forEach(r=>{const ps=fullPlayers(r.id,{id:r.id});if(!ps.length)rows.push([r.g.name,r.name,r.school,r.inDraw?"Yes":"No","(no players)","","",""]);
+    ps.forEach(p=>rows.push([r.g.name,r.name,r.school,r.inDraw?"Yes":"No",p.name,dobShow(p.dob),p.nat,ageWarn(r.g.key,p.dob)?"Over age":(!p.dob||!p.nat?"Details missing":"")]))});
+  const ws=XLSX.utils.aoa_to_sheet(rows);ws["!cols"]=[{wch:12},{wch:30},{wch:30},{wch:8},{wch:28},{wch:14},{wch:24},{wch:16}];
+  const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,"Players");XLSX.writeFile(wb,xlsxName((cfg().event.name||"Tournament")+" players")+".xlsx")}
 function ensureIds(d){d.grades.forEach(g=>(g.teams||[]).forEach(t=>{if(!t.id)t.id=g.key+"-"+(String(t.name||"team").toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"").slice(0,24)||"team")+"-"+Math.random().toString(36).slice(2,6)}));return d}
 function playersOf(t){return t?((t.id&&S.rosters[t.id]&&S.rosters[t.id].players)||t.players||[]):[]}
 function rosterFor(gi,teamName){const t=(cfg().grades[gi].teams||[]).find(t=>t.name===teamName);return playersOf(t)}
@@ -390,12 +457,12 @@ function renderHeader(){const c=cfg();
   const conn=$("#conn");const map={connecting:["","Connecting…"],live:["on","Live"],slow:["","Can't reach scores yet"],off:["","Site not connected yet"]};
   const [cls,txt]=map[S.state]||map.connecting;conn.innerHTML='<span class="dot '+cls+'"></span><span>'+esc(txt)+'</span>';
   const refLabel=!S.authUser?"Login":isRef()?"Referee":"Account";
-  const tabs=[["live","Scores & Tables"],["scorers","Top Scorers"],["ref",refLabel]];if(S.authUser&&myTeams().length)tabs.push(["team","My Team"]);if(S.isAdmin)tabs.push(["setup","Setup"]);
+  const tabs=[["live","Scores & Tables"],["scorers","Top Scorers"],["ref",refLabel]];if(hasTeamTab())tabs.push(["team","My Team"]);if(S.isAdmin)tabs.push(["setup","Setup"]);
   const short={live:"Scores",scorers:"Scorers",ref:refLabel,team:"My Team",setup:"Setup"};
   $("#tabs").innerHTML=tabs.map(([k,l])=>'<button class="tab" data-act="view" data-v="'+k+'"'+(S.view===k?' aria-current="page"':'')+'><span class="tl">'+l+'</span><span class="ts" aria-hidden="true">'+short[k]+'</span></button>').join("")}
 function render(force){renderHeader();
   if(S.view==="setup"&&!S.isAdmin)S.view="live";
-  if(S.view==="team"&&S.access!==undefined&&!(S.authUser&&myTeams().length))S.view=S.authUser?"ref":"live";
+  if(S.view==="team"&&S.access!==undefined&&!hasTeamTab())S.view=S.authUser?"ref":"live";
   if(S.view==="setup"&&S.dirty&&!force)return;
   if(S.view==="team"&&!force&&Object.values(S.teamDirty).some(Boolean))return;
   const m=$("#main");
@@ -537,45 +604,65 @@ function acctHead(t){return '<div class="row between"><h2>'+t+'</h2><span class=
 function viewAccount(){let out='<section class="card stack">'+acctHead("Your account")+verifyNotice();
   if(S.access===undefined)out+='<div class="muted">Checking your access…</div>';
   else if(myTeams().length)out+='<div>You can manage <b>'+myTeams().length+(myTeams().length>1?' teams':' team')+'</b>.</div><div><button class="btn primary" data-act="view" data-v="team">Go to My Team</button></div>';
+  else if(mySchool())out+='<div>You\'re set up as a coach for <b>'+esc(mySchool())+'</b>.</div><div><button class="btn primary" data-act="view" data-v="team">Go to My Team to enter your teams</button></div>';
   else out+='<div class="muted">This email isn\'t linked to a team or a referee role yet. Ask the tournament organiser to add <b>'+esc(S.authUser.email||"")+'</b> as a coach or referee, then come back to this page.</div>';
   return out+'</section>'}
-function viewTeam(){if(!S.authUser)return viewLogin();const c=cfg();const ids=myTeams();
+function viewTeam(){if(!S.authUser)return viewLogin();const c=cfg();const ids=myTeams();const sc=mySchool();
   let out='<section class="card stack">'+acctHead("My Team")+verifyNotice()+
-    (c.rosterLock?'<div class="notice">Team lists are locked by the organiser. Contact them if you need a change.</div>':'<div class="small muted">Add and update your players until the organiser locks team lists. Referees pick the scorer from this list, so please use the names players will be known by on the day.</div>')+'</section>';
-  if(!ids.length)return out+'<div class="card empty">No team is linked to this email yet.</div>';
-  // team picker for coaches (and organisers) with several teams
+    (c.rosterLock?'<div class="notice">Team lists are locked by the organiser. Contact them if you need a change.</div>':'<div class="small muted">Every player needs a <b>name</b>, <b>date of birth</b> and <b>nationality</b>. Referees pick the scorer from the names, so use the names players go by. Dates of birth and nationalities are seen only by your school\'s coaches and the organiser.</div>')+'</section>';
+  if(sc&&c.entriesOpen){const gk=c.grades.some(g=>g.key===S.newGrade)?S.newGrade:c.grades[0].key;const g=c.grades.find(x=>x.key===gk);
+    const n=Object.values(S.entries).filter(e=>e.grade===gk&&e.school===sc).length;const def=n?sc+" "+"ABCDEFGHIJ"[Math.min(n,9)]:sc;
+    out+='<section class="card stack"><h2>Enter a team</h2><div class="small muted">For <b>'+esc(sc)+'</b>. Add one team for each squad you\'re bringing. You can add players straight after.</div>'+
+      '<div class="grid"><label class="f">Age group<select id="newGrade">'+c.grades.map(x=>'<option value="'+esc(x.key)+'"'+(x.key===gk?' selected':'')+'>'+esc(x.name)+'</option>').join("")+'</select></label>'+
+      '<label class="f">Team name<input id="newName" value="'+esc(def)+'" maxlength="60"></label></div><div><button class="btn primary" data-act="addentry">Add team</button></div></section>'}
+  else if(sc&&!c.entriesOpen)out+='<div class="card small muted">Team entries are closed. Contact the organiser to add or remove a team.</div>';
+  if(!ids.length)return out+'<div class="card empty">'+(sc?'You haven\'t entered a team yet.':'No team is linked to this email yet.')+'</div>';
   let shown=ids;
   if(ids.length>1){const pick=ids.includes(S.teamPick)?S.teamPick:"";if(pick)shown=[pick];
     const groups=c.grades.map(g=>({g,list:ids.map(id=>findTeam(id,c)).filter(f=>f&&f.g.key===g.key)})).filter(x=>x.list.length);
     out+='<div class="card"><label class="f">Show team<select id="teamPick"><option value="">All my teams ('+ids.length+')</option>'+
-      groups.map(x=>'<optgroup label="'+esc(x.g.name)+'">'+x.list.map(f=>{const n=playersOf(f.t).length;return '<option value="'+esc(f.t.id)+'"'+(pick===f.t.id?' selected':'')+'>'+esc(f.t.name)+' · '+n+' player'+(n===1?'':'s')+(S.teamDirty[f.t.id]?' · unsaved':'')+'</option>'}).join("")+'</optgroup>').join("")+'</select></label></div>'}
+      groups.map(x=>'<optgroup label="'+esc(x.g.name)+'">'+x.list.map(f=>{const n=fullPlayers(f.t.id,f.t).length;return '<option value="'+esc(f.t.id)+'"'+(pick===f.t.id?' selected':'')+'>'+esc(f.t.name)+' · '+n+' player'+(n===1?'':'s')+(S.teamDirty[f.t.id]?' · unsaved':'')+'</option>'}).join("")+'</optgroup>').join("")+'</select></label></div>'}
   shown.forEach(id=>{const f=findTeam(id,c);if(!f){out+='<div class="card empty">A team linked to your account is no longer in the tournament.</div>';return}
-    if(!S.teamDirty[id]||!S.teamDraft[id])S.teamDraft[id]=clone(playersOf(f.t));const P=S.teamDraft[id];const r=S.rosters[id];
-    const can=!c.rosterLock;const dis=can?'':' disabled';
-    out+='<section class="card stack"><div class="row between"><div><h2>'+esc(f.t.name)+'</h2><div class="small muted">'+esc(f.g.name)+(f.t.school?' · '+esc(f.t.school):'')+'</div></div><span class="pill">'+P.length+' player'+(P.length===1?'':'s')+'</span></div>'+
-      '<div class="plist">'+(P.length?P.map((p,i)=>'<div class="plrow"><input aria-label="Player name" data-tp="'+esc(id)+'|'+i+'|name" value="'+esc(p.name)+'" placeholder="Player name"'+dis+'>'+'<div class="acts">'+(can&&ids.length>1?'<select class="mv" data-mv="'+esc(id)+'|'+i+'" aria-label="Move '+esc(p.name||'player')+' to another team"><option value="">Move to…</option>'+ids.filter(o=>o!==id).map(o=>{const t=findTeam(o,c);return t?'<option value="'+esc(o)+'">'+esc(t.t.name)+(t.g.key!==f.g.key?' ('+esc(t.g.name)+')':'')+'</option>':''}).join("")+'</select>':'')+(can?'<button class="btn" data-act="tprm" data-id="'+esc(id)+'" data-i="'+i+'" aria-label="Remove player '+(i+1)+'">Remove</button>':'')+'</div>'+'</div>').join(""):'<div class="muted small">No players yet. Add your first player below.</div>')+'</div>';
-    if(can)out+='<div class="row"><button class="btn" data-act="tpadd" data-id="'+esc(id)+'">+ Add player</button><span style="flex:1"></span><button class="btn primary" data-act="tpsave" data-id="'+esc(id)+'"'+(S.teamDirty[id]?'':' disabled')+'>'+(S.teamDirty[id]?'Save team list':'Saved')+'</button></div>';
+    if(!S.teamDirty[id]||!S.teamDraft[id])S.teamDraft[id]=clone(fullPlayers(id,f.t));const P=S.teamDraft[id];const r=S.rosters[id];
+    const can=!c.rosterLock;const dis=can?'':' disabled';const today=new Date().toISOString().slice(0,10);
+    const miss=P.filter(p=>cleanName(p.name)&&(!dobParse(p.dob)||!natMatch(p.nat))).length;const over=P.filter(p=>ageWarn(f.g.key,dobParse(p.dob))).length;
+    out+='<section class="card stack"><div class="row between"><div><h2>'+esc(f.t.name)+'</h2><div class="small muted">'+esc(f.g.name)+(f.t.school?' · '+esc(f.t.school):'')+(f.inDraw?'':' · entered, not yet in the draw')+'</div></div><span class="pill">'+P.length+' player'+(P.length===1?'':'s')+'</span></div>';
+    if(miss)out+='<div class="notice small"><b>'+miss+' player'+(miss>1?'s need':' needs')+' a date of birth or nationality.</b> The team list can\'t be saved until every player has both.</div>';
+    if(over)out+='<div class="notice small">'+over+' player'+(over>1?'s are':' is')+' flagged as over age for '+esc(f.g.name)+'. You can still save; the organiser will check.</div>';
+    out+='<div class="plist">'+(P.length?'<div class="plhead small muted"><span>Player name</span><span>Date of birth</span><span>Nationality</span><span></span></div>'+P.map((p,i)=>{const d=dobParse(p.dob),nt=natMatch(p.nat),w=ageWarn(f.g.key,d);const bad=S.showMiss[id]&&cleanName(p.name)&&(!d||!nt);
+        return '<div class="plrow3'+(bad?' bad':'')+'"><input aria-label="Player name" data-tp="'+esc(id)+'|'+i+'|name" value="'+esc(p.name)+'" placeholder="Player name"'+dis+'>'+
+        '<input type="date" aria-label="Date of birth for '+esc(p.name||'player')+'" data-tp="'+esc(id)+'|'+i+'|dob" value="'+esc(d)+'" min="2000-01-01" max="'+today+'"'+(S.showMiss[id]&&!d?' aria-invalid="true"':'')+dis+'>'+
+        '<select aria-label="Nationality for '+esc(p.name||'player')+'" data-tp="'+esc(id)+'|'+i+'|nat"'+(S.showMiss[id]&&!nt?' aria-invalid="true"':'')+dis+'><option value="">Choose…</option>'+natOptions(nt)+'</select>'+
+        '<div class="acts">'+(can&&ids.length>1?'<select class="mv" data-mv="'+esc(id)+'|'+i+'" aria-label="Move '+esc(p.name||'player')+' to another team"><option value="">Move to…</option>'+ids.filter(o=>o!==id).map(o=>{const t=findTeam(o,c);return t?'<option value="'+esc(o)+'">'+esc(t.t.name)+(t.g.key!==f.g.key?' ('+esc(t.g.name)+')':'')+'</option>':''}).join("")+'</select>':'')+(can?'<button class="btn" data-act="tprm" data-id="'+esc(id)+'" data-i="'+i+'" aria-label="Remove '+esc(p.name||'player '+(i+1))+'">Remove</button>':'')+'</div>'+
+        (w?'<div class="warnline small">'+esc(w)+'</div>':'')+(p.nat&&!nt?'<div class="warnline small">"'+esc(p.nat)+'" isn\'t on the nationality list: choose one.</div>':'')+'</div>'}).join(""):'<div class="muted small">No players yet. Add them one by one, or download the template, fill it in and upload it.</div>')+'</div>';
+    if(can)out+='<div class="row wrap"><button class="btn" data-act="tpadd" data-id="'+esc(id)+'">+ Add player</button><button class="btn" data-act="tpl" data-id="'+esc(id)+'">Download template</button><label class="btn" for="tplIn-'+esc(id)+'" style="display:inline-block">Upload spreadsheet</label><input id="tplIn-'+esc(id)+'" class="tplIn" data-id="'+esc(id)+'" type="file" accept=".xlsx,.xls,.csv" hidden><span style="flex:1"></span><button class="btn primary" data-act="tpsave" data-id="'+esc(id)+'"'+(S.teamDirty[id]?'':' disabled')+'>'+(S.teamDirty[id]?'Save team list':'Saved')+'</button></div>';
     if(r&&r.ts)out+='<div class="small muted">Last saved '+esc(new Date(r.ts).toLocaleString([],{day:"numeric",month:"short",hour:"numeric",minute:"2-digit"}))+'</div>';
+    if(!f.inDraw&&c.entriesOpen&&(S.isAdmin||(sc&&f.t.school===sc)))out+='<div class="row">'+(S.confirm==="rm:"+id?'<button class="btn danger" data-act="rmentry" data-id="'+esc(id)+'">Remove '+esc(f.t.name)+' and its players</button><button class="btn" data-act="unconfirm">Cancel</button>':'<button class="btn warn" data-act="confirm" data-c="rm:'+esc(id)+'">Remove this team</button>')+'</div>';
     const games=allGames(c).filter(x=>x.gi===f.gi&&(x.a===f.t.name||x.b===f.t.name)).sort((a,b)=>a.time-b.time);   // same grade only: team names repeat across grades
     if(games.length)out+='<h3>Your games</h3><div class="games">'+games.map(x=>gameRow(x,false)).join("")+'</div>';
     out+='</section>'});
   return out}
 function markTeamDirty(id){if(!S.teamDirty[id]){S.teamDirty[id]=true;const b=document.querySelector('[data-act="tpsave"][data-id="'+id+'"]');if(b){b.disabled=false;b.textContent="Save team list"}}}
+async function writeTeam(b,id,f,P){const ts=Date.now();
+  b.set(S.db.collection("rosters").doc(id),{grade:f.g.key,team:f.t.name,players:P.map(p=>({n:"",name:p.name})),ts});
+  b.set(S.db.collection("private").doc(id),{grade:f.g.key,team:f.t.name,players:P.map(p=>({name:p.name,dob:p.dob,nat:p.nat})),ts})}
 async function movePlayer(from,i,to){const ff=findTeam(from),ft=findTeam(to);if(!ff||!ft||!S.db)return;
   if(S.teamDirty[from]||S.teamDirty[to]){toast("Save your changes to "+(S.teamDirty[from]?ff.t.name:ft.t.name)+" first, then move the player.");render(true);return}
-  const src=clone(playersOf(ff.t)),dst=clone(playersOf(ft.t));const p=src[i];if(!p)return;
+  const src=clone(fullPlayers(from,ff.t)),dst=clone(fullPlayers(to,ft.t));const p=src[i];if(!p)return;
   if(p.name&&dst.some(q=>(q.name||"").toLowerCase()===p.name.toLowerCase())){toast(p.name+" is already in "+ft.t.name+".");render(true);return}
+  if(!p.dob||!p.nat){toast("Add "+(p.name||"the player")+"'s date of birth and nationality first, then move them.");render(true);return}
   src.splice(i,1);dst.push(p);
-  // write the destination first: if the second write fails, the player is listed twice rather than lost
-  try{await S.db.collection("rosters").doc(to).set({grade:ft.g.key,team:ft.t.name,players:dst,ts:Date.now()});
-    await S.db.collection("rosters").doc(from).set({grade:ff.g.key,team:ff.t.name,players:src,ts:Date.now()});
+  try{const b=S.db.batch();writeTeam(b,to,ft,dst);writeTeam(b,from,ff,src);await b.commit();
     S.teamDraft[from]=null;S.teamDraft[to]=null;toast("Moved "+(p.name||"player")+" to "+ft.t.name);render(true)}catch(e){writeErr(e);render(true)}}
 async function saveTeam(id){const f=findTeam(id);if(!f||!S.db)return;
-  const P=(S.teamDraft[id]||[]).map(p=>({n:"",name:String(p.name||"").trim().replace(/\s+/g," ")})).filter(p=>p.name);
+  const P=(S.teamDraft[id]||[]).map(p=>({name:cleanName(p.name),dob:dobParse(p.dob),nat:natMatch(p.nat)})).filter(p=>p.name||p.dob||p.nat);
+  const fail=m=>{toast(m);S.showMiss[id]=true;render(true)};
+  if(P.some(p=>!p.name))return fail("Every player needs a name. Fill it in or remove the row.");
+  const miss=P.filter(p=>!p.dob||!p.nat);if(miss.length)return fail(miss[0].name+" needs a "+(!miss[0].dob&&!miss[0].nat?"date of birth and nationality":!miss[0].dob?"date of birth":"nationality")+(miss.length>1?", and "+(miss.length-1)+" more player"+(miss.length>2?"s need":" needs")+" details":"")+". Nothing has been saved yet.");
   const nm=P.map(p=>p.name.toLowerCase());const dup=P.find((p,i)=>nm.indexOf(p.name.toLowerCase())!==i);
-  const err=dup?dup.name+" is listed twice. Add an initial to tell them apart.":P.length>30?"A team can have at most 30 players.":"";
-  if(err){toast(err);return}
-  try{await S.db.collection("rosters").doc(id).set({grade:f.g.key,team:f.t.name,players:P,ts:Date.now()});S.teamDirty[id]=false;S.teamDraft[id]=null;toast("Team list saved");render(true)}catch(e){writeErr(e)}}
+  if(dup)return fail(dup.name+" is listed twice. Add an initial to tell them apart.");if(P.length>30)return fail("A team can have at most 30 players.");
+  try{const b=S.db.batch();writeTeam(b,id,f,P);await b.commit();S.teamDirty[id]=false;S.teamDraft[id]=null;S.showMiss[id]=false;
+    const over=P.filter(p=>ageWarn(f.g.key,p.dob)).length;toast("Team list saved"+(over?" · "+over+" flagged as over age for the organiser to check":""));render(true)}catch(e){writeErr(e);render(true)}}
 function viewConsole(){if(!S.authUser)return viewLogin();if(!isRef())return viewAccount();const x=findGame(S.openGame);
   if(!x)return '<div class="card empty">This game isn\'t in the schedule any more. <button class="btn" data-act="back">Back to games</button></div>';
   const c=cfg();const can=S.db&&S.authUser&&!S.readOnly&&x.ready&&x.status!=="final";
@@ -622,7 +709,7 @@ function draftFrom(){const d=ensureIds(clone(cfg()));const all=S.accessAll||{};
   const refEm={};Object.entries(all).forEach(([em,a])=>{if(a.referee)refEm[a.name||""]=em});const named=new Set();
   const lines=(d.referees||[]).map(n=>{named.add(n);return n+(refEm[n]?", "+refEm[n]:"")});
   Object.entries(all).forEach(([em,a])=>{if(a.referee&&!named.has(a.name||""))lines.push((a.name||"Referee")+", "+em)});
-  d.refLines=lines.join("\n");S.rosterDirty={};return d}
+  d.refLines=lines.join("\n");d.coachLines=Object.entries(all).filter(([em,a])=>a.school).map(([em,a])=>a.school+", "+em).join("\n");d.ageCut=Object.assign({},d.ageCut||{});S.rosterDirty={};return d}
 function viewSetup(){if(!S.draft){S.draft=draftFrom();S.dirty=false}const d=S.draft;S.sig=setupSig(d);
   const fld=(lab,path,val,type,extra)=>'<label class="f">'+lab+'<input data-bind="'+path+'" type="'+(type||"text")+'" value="'+esc(val)+'"'+(extra||"")+'></label>';
   let out='<div class="notice">Changes here are saved for everyone when you press <b>Save setup</b>. Lock in the number of teams per grade before game day: changing it rebuilds that grade\'s fixtures.</div>'+
@@ -632,15 +719,27 @@ function viewSetup(){if(!S.draft){S.draft=draftFrom();S.dirty=false}const d=S.dr
   out+='<section class="card stack"><h2>Event</h2><div class="grid">'+fld("Event name","event.name",d.event.name)+fld("Date","event.date",d.event.date,"date")+fld("Venue","event.venue",d.event.venue)+'</div>'+
     '<h3>League points</h3><div class="grid">'+fld("Win","points.win",d.points.win,"number",' min="0"')+fld("Draw","points.draw",d.points.draw,"number",' min="0"')+fld("Loss","points.loss",d.points.loss,"number",' min="0"')+'</div>'+
     '<h3>Scoring values</h3><div class="grid">'+fld("Touchdown","scoring.td",d.scoring.td,"number",' min="0"')+fld("Extra point","scoring.pat1",d.scoring.pat1,"number",' min="0"')+'</div>'+
-    '<div class="small muted">Scoring values apply to scores entered after you save. Check them against the GEMS rules.</div></section>';
+    '<div class="small muted">Scoring values apply to scores entered after you save. Check them against the tournament rules.</div></section>';
   const Sd=schedule(d);const pt=(d.pitches||[]).join(", ");const nf=pitchList(d).length;
   out+='<section class="card stack"><h2>Timetable</h2><div class="grid">'+sessionsOf(d).map((ss,si)=>fld(esc((ss.name||"Session "+(si+1))+" start ("+(Sd.info[si]?Sd.info[si].grades.join(", "):"")+")"),"sessions."+si+".start",ss.start,"time")).join("")+
     fld("Slot length (min, incl. half time and changeover)","slot",d.slot,"number",' min="5"')+'</div>'+
     '<label class="f">Fields (names, separated by commas)<input data-csv="pitches" value="'+esc(pt)+'"></label>'+
     Sd.info.map(x=>'<div class="notice small"><b>'+esc(x.name||"Session")+'</b> ('+esc(x.grades.join(", "))+'): '+fmtT(x.start)+' to <b>'+fmtT(x.end)+'</b> · '+x.rounds+' rounds · busiest round uses '+x.peak+' of '+nf+' fields'+(x.peak>nf?' · <b>not enough fields</b>':'')+'</div>').join("")+'</section>';
   const site=location.origin+location.pathname;
-  out+='<section class="card stack"><h2>Coach access</h2><label class="row"><input type="checkbox" data-bind="rosterLock" style="width:auto"'+(d.rosterLock?' checked':'')+'> <b>Lock team lists</b>: coaches can no longer change their players</label>'+
-    '<div class="small muted">Put each coach\'s email next to their team below, then save. Send coaches this link: <b>'+esc(site)+'#ref</b>. They choose <i>Create an account</i> with that same email and a <b>My Team</b> tab appears where they can add and edit their players.</div></section>';
+  {const recs=teamRecs();const gs=d.grades;
+  out+='<section class="card stack"><h2>Coaches and team entries</h2>'+
+    '<label class="row"><input type="checkbox" data-bind="entriesOpen" style="width:auto"'+(d.entriesOpen?' checked':'')+'> <b>Team entries open</b>: coaches can add and remove their school\'s teams</label>'+
+    '<label class="row"><input type="checkbox" data-bind="rosterLock" style="width:auto"'+(d.rosterLock?' checked':'')+'> <b>Lock team lists</b>: coaches can no longer change their players</label>'+
+    '<label class="f">Coaches: one per line, school then email<textarea data-list="coaches" rows="6" placeholder="Yasmina British Academy, coach@school.ae&#10;Al Bateen Academy, pe@school.ae">'+esc(d.coachLines||"")+'</textarea></label>'+
+    '<div class="small muted">Spell each school the same way on every line: coaches with the same school share its teams. Send coaches this link: <b>'+esc(site)+'#ref</b>. They choose <i>Create an account</i> with their email, then use <b>My Team</b> to enter teams and players.</div>'+
+    '<h3>Age groups</h3><div class="small muted">Players born <b>before</b> these dates are flagged as over age. Coaches see a warning but can still save. Leave blank for no check.</div><div class="grid">'+
+    gs.map(g=>fld(esc(g.name)+": born on or after","ageCut."+g.key,(d.ageCut||{})[g.key]||"","date")).join("")+'</div>'+
+    '<h3>Entered teams</h3>'+gs.map(g=>{const rs=recs.filter(r=>r.g.key===g.key);const wait=rs.filter(r=>!r.inDraw).length;
+      return '<div class="stack" style="gap:4px"><div><b>'+esc(g.name)+'</b> · '+rs.length+' team'+(rs.length===1?'':'s')+(wait?' · <b>'+wait+' not yet in the draw</b>':'')+'</div>'+
+        (rs.length?'<div class="small">'+rs.map(r=>{const ps=fullPlayers(r.id,{id:r.id});const miss=ps.filter(p=>!p.dob||!p.nat).length;const over=ps.filter(p=>ageWarn(g.key,p.dob)).length;
+          return esc(r.name)+' <span class="muted">('+esc(r.school||"no school")+') · '+ps.length+' players'+(miss?' · '+miss+' missing details':'')+(over?' · '+over+' over age':'')+(r.inDraw?'':' · waiting')+'</span>'}).join("<br>")+'</div>':'')+'</div>'}).join("")+
+    '<div class="row wrap"><button class="btn" data-act="bringin"'+(recs.some(r=>!r.inDraw)?'':' disabled')+'>Add entered teams and draw pools</button><button class="btn" data-act="dlplayers">Download all players</button></div>'+
+    '<div class="small muted">Close entries first, then add entered teams: each grade\'s pools are drawn at random, keeping teams from the same school apart. Check the draw below, then press <b>Save setup</b>.</div></section>'}
   out+='<section class="card stack"><h2>Referees</h2><label class="f">One per line: name, then email<textarea data-list="referees" rows="5" placeholder="Ahmed Khan, ahmed@school.ae&#10;Sarah Lee, sarah@school.ae">'+esc(d.refLines||"")+'</textarea></label>'+
     '<div class="small muted">Names are used to assign games. Referees with an email can log in and enter scores: they create an account on the Login tab with that email. Without an email listed, a login can\'t score.</div></section>';
   d.grades.forEach((g,gi)=>{const M=model(d,gi);
@@ -683,16 +782,20 @@ async function saveSetup(){const d=S.draft,db=S.db;const em=e=>String(e||"").tri
   const refs=[],acc={},bad=[];
   String(d.refLines||"").split("\n").map(l=>l.trim()).filter(Boolean).forEach(l=>{const m=/^(.*?)[,;\s]+([^\s,;]+@[^\s,;]+)$/.exec(l);const name=(m?m[1]:l).trim().replace(/[,;]+$/,"").trim()||"Referee";refs.push(name);
     if(m){const e=em(m[2]);if(!okE(e)){bad.push(m[2]);return}acc[e]={name,referee:true,teams:[]}}});
+  String(d.coachLines||"").split("\n").map(l=>l.trim()).filter(Boolean).forEach(l=>{const m=/^(.*?)[,;\s]+([^\s,;]+@[^\s,;]+)$/.exec(l);if(!m){bad.push(l);return}
+    const school=m[1].trim().replace(/[,;]+$/,"").trim(),e=em(m[2]);if(!okE(e)||!school){bad.push(l);return}const a=acc[e]||(acc[e]={name:"",referee:false,teams:[]});a.school=school});
   d.grades.forEach(g=>(g.teams||[]).forEach(t=>String(t.coachEmails||"").split(/[,;\s]+/).map(em).filter(Boolean).forEach(e=>{if(!okE(e)){bad.push(e);return}
     const a=acc[e]||(acc[e]={name:"",referee:false,teams:[]});if(!a.teams.includes(t.id))a.teams.push(t.id)})));
-  if(bad.length)throw{code:"bad-email",message:"Check these email addresses: "+bad.slice(0,3).join(", ")};
+  if(bad.length)throw{code:"bad-email",message:"Check these lines or email addresses: "+bad.slice(0,3).join(" | ")};
   for(const g of d.grades)for(const t of (g.teams||[])){const r=S.rosters[t.id];
     if(S.rosterDirty[t.id]||(!r&&(t.players||[]).length))await db.collection("rosters").doc(t.id).set({grade:g.key,team:t.name,players:t.players||[],ts:Date.now()});
     else if(r&&(r.team!==t.name||r.grade!==g.key))await db.collection("rosters").doc(t.id).set({grade:g.key,team:t.name,players:r.players||[],ts:r.ts||Date.now()})}
-  const cur=S.accessAll||{};const norm=a=>JSON.stringify([a&&a.name||"",!!(a&&a.referee),(a&&a.teams||[]).slice().sort()]);
+  const cur=S.accessAll||{};const norm=a=>JSON.stringify([a&&a.name||"",!!(a&&a.referee),(a&&a.teams||[]).slice().sort(),a&&a.school||""]);
   for(const [e,a] of Object.entries(acc))if(norm(cur[e])!==norm(a))await db.collection("access").doc(e).set(a);
   for(const e of Object.keys(cur))if(!acc[e])await db.collection("access").doc(e).delete();
-  const pub=clone(d);delete pub.refLines;pub.referees=refs;pub.rosterLock=!!d.rosterLock;pub.grades.forEach(g=>(g.teams||[]).forEach(t=>{delete t.coachEmails;delete t.players}));
+  const keep=new Set();d.grades.forEach(g=>(g.teams||[]).forEach(t=>keep.add(t.id)));
+  for(const g of cfg().grades)for(const t of (g.teams||[]))if(t.id&&!keep.has(t.id)&&S.entries[t.id])await db.collection("entries").doc(t.id).delete();
+  const pub=clone(d);delete pub.refLines;delete pub.coachLines;pub.entriesOpen=!!d.entriesOpen;pub.referees=refs;pub.rosterLock=!!d.rosterLock;pub.grades.forEach(g=>(g.teams||[]).forEach(t=>{delete t.coachEmails;delete t.players}));
   await db.doc("setup/config").set(pub);S.rosterDirty={};S.dirty=false;S.draft=null}
 function writeErr(e){const code=e&&e.code;
   if(false){}
@@ -744,12 +847,31 @@ document.addEventListener("click",async ev=>{const el=ev.target.closest("[data-a
     const ins=document.querySelectorAll('[data-tp^="'+id+'|"]');if(ins.length)ins[ins.length-2].focus()}
   else if(a==="tprm"){const id=el.dataset.id;S.teamDraft[id].splice(+el.dataset.i,1);S.teamDirty[id]=true;render(true)}
   else if(a==="tpsave"){el.disabled=true;el.textContent="Saving…";await saveTeam(el.dataset.id)}
+  else if(a==="tpl"){teamTemplate(el.dataset.id)}
+  else if(a==="addentry"){const sc=mySchool();if(!sc||!S.db)return;const c=cfg();const gk=$("#newGrade").value;const g=c.grades.find(x=>x.key===gk);const name=cleanName($("#newName").value);
+    if(!g)return;if(!name){toast("Give the team a name.");return}
+    const taken=(g.teams||[]).map(t=>t.name).concat(Object.values(S.entries).filter(e=>e.grade===gk).map(e=>e.name)).map(x=>String(x||"").toLowerCase());
+    if(taken.includes(name.toLowerCase())){toast("There's already a team called "+name+" in "+g.name+". Choose another name.");return}
+    const id=gk+"-"+(name.toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"").slice(0,24)||"team")+"-"+Math.random().toString(36).slice(2,6);
+    el.disabled=true;el.textContent="Adding…";
+    try{await S.db.collection("entries").doc(id).set({grade:gk,school:sc,name,coach:myEmail(),ts:Date.now()});S.teamPick=id;lsSet("ff.teampick",id);toast(name+" entered in "+g.name+". Now add the players.")}catch(e){writeErr(e)}render(true)}
+  else if(a==="rmentry"){S.confirm=null;const id=el.dataset.id;if(!S.db)return;el.disabled=true;
+    try{const b=S.db.batch();b.delete(S.db.doc("rosters/"+id));b.delete(S.db.doc("private/"+id));b.delete(S.db.doc("entries/"+id));await b.commit();S.teamDirty[id]=false;S.teamDraft[id]=null;if(S.teamPick===id)S.teamPick="";toast("Team removed")}catch(e){writeErr(e)}render(true)}
+  else if(a==="bringin"){if(!S.draft)return;const n=bringIn(S.draft);if(n){markDirty();toast(n+" team"+(n>1?"s":"")+" added and pools drawn. Check them, then press Save setup.")}else toast("No entered teams are waiting.");render(true)}
+  else if(a==="dlplayers"){exportPlayers()}
   else if(a==="clearscores"){S.confirm=null;if(!S.db)return;el.disabled=true;let n=0;
     try{for(const e of S.events.slice()){await S.db.collection("events").doc(e.id).delete();n++}
       for(const id of Object.keys(S.games)){await S.db.doc("games/"+id).delete()}toast("Cleared "+n+" score entries")}catch(e){writeErr(e)}render(true)}
 });
 document.addEventListener("change",ev=>{const el=ev.target;
   if(el.id==="teamPick"){S.teamPick=el.value;lsSet("ff.teampick",el.value);render(true);return}
+  if(el.id==="newGrade"){S.newGrade=el.value;render(!Object.values(S.teamDirty).some(Boolean));return}
+  if(el.classList&&el.classList.contains("tplIn")&&el.files[0]){const id=el.dataset.id;const fr=new FileReader();const file=el.files[0];el.value="";
+    fr.onload=()=>{try{const res=readTeamSheet(new Uint8Array(fr.result));if(!res.out.length){toast("No players found in that file. Use the template's Players tab.");return}
+        S.teamDraft[id]=res.out;S.teamDirty[id]=true;S.showMiss[id]=!!res.probs.length;render(true);
+        toast(res.out.length+" players loaded"+(res.probs.length?". "+res.probs.length+" detail"+(res.probs.length>1?"s need":" needs")+" fixing (marked in red), e.g. "+res.probs[0]:". Check them, then press Save team list."))}
+      catch(e){toast("Couldn't read that file: "+(e.message||e))}};fr.readAsArrayBuffer(file);return}
+  if(el.dataset&&el.dataset.tp&&/\|(dob|nat)$/.test(el.dataset.tp)){const y=window.scrollY;const [id,i,f]=el.dataset.tp.split("|");if(S.teamDraft[id]&&S.teamDraft[id][+i]){S.teamDraft[id][+i][f]=el.value;markTeamDirty(id)}render(true);window.scrollTo(0,y);return}
   if(el.dataset&&el.dataset.mv){const [from,i]=el.dataset.mv.split("|");if(el.value){el.disabled=true;movePlayer(from,+i,el.value)}return}
   if(el.id==="followSel"){const v=el.value;if(!v){S.follow=null}else{const k=v.indexOf("|");S.follow={g:v.slice(0,k),name:v.slice(k+1)};
       const gi=cfg().grades.findIndex(g=>g.key===S.follow.g);if(gi>=0){S.grade=gi;lsSet("ff.grade",String(gi))}}
@@ -764,6 +886,7 @@ document.addEventListener("input",ev=>{const el=ev.target;
   if(el.dataset.csv){S.draft[el.dataset.csv]=el.value.split(",").map(x=>x.trim()).filter(Boolean);markDirty()}
   else if(el.dataset.bind&&el.tagName==="INPUT"){setPath(S.draft,el.dataset.bind,el.type==="checkbox"?el.checked:el.type==="number"?(el.value===""?0:+el.value):el.value);markDirty()}
   else if(el.dataset.players){const [gi,ti]=el.dataset.players.split(".").map(Number);const t=S.draft.grades[gi].teams[ti];t.players=parsePlayers(el.value);S.rosterDirty[t.id]=true;markDirty()}
+  else if(el.dataset.list==="coaches"){S.draft.coachLines=el.value;markDirty()}
   else if(el.dataset.list==="referees"){S.draft.refLines=el.value;S.draft.referees=el.value.split("\n").map(l=>l.trim()).filter(Boolean).map(l=>l.replace(/[,;\s]+[^\s,;]+@[^\s,;]+$/,"").trim()||"Referee");markDirty()}});
 // team-count changes re-render the fixtures table once the field loses focus
 function setupSig(d){return JSON.stringify([d.referees,d.slot,d.pitches,d.sessions,d.grades.map(g=>(g.teams||[]).map(t=>t.name))])}
@@ -785,10 +908,11 @@ async function start(){render(true);
   S.auth.onAuthStateChanged(u=>{S.authUser=u||null;S.loginErr="";S.readOnly=false;S.teamDraft={};S.teamDirty={};
     S.isAdmin=!!(u&&u.email&&ADMINS.includes(u.email.toLowerCase()));
     if(S.unsubAcc){S.unsubAcc();S.unsubAcc=null}if(S.unsubAll){S.unsubAll();S.unsubAll=null}
-    S.access=u?undefined:null;S.accessAll={};S.accessLoaded=false;
-    if(u&&u.email){S.unsubAcc=db.doc("access/"+u.email.toLowerCase()).onSnapshot(x=>{S.access=x.exists?x.data():null;render()},()=>{S.access=null;render()});
+    S.access=u?undefined:null;S.accessAll={};S.accessLoaded=false;stopPriv();
+    if(u&&u.email){S.unsubAcc=db.doc("access/"+u.email.toLowerCase()).onSnapshot(x=>{S.access=x.exists?x.data():null;syncPriv();render()},()=>{S.access=null;render()});
       if(S.isAdmin)S.unsubAll=db.collection("access").onSnapshot(x=>{const a={};x.docs.forEach(d=>{a[d.id]=d.data()});S.accessAll=a;S.accessLoaded=true;if(S.view==="setup"&&!S.dirty)S.draft=null;render()},()=>{S.accessLoaded=true;render()})}
-    if(!S.isAdmin&&S.view==="setup")S.view="live";render(true)});
+    if(!S.isAdmin&&S.view==="setup")S.view="live";syncPriv();render(true)});
+  db.collection("entries").onSnapshot(x=>{const e={};x.docs.forEach(d=>{e[d.id]=d.data()});S.entries=e;syncPriv();if(S.view==="setup"&&!S.dirty)S.draft=null;render()},()=>{});
   db.collection("rosters").onSnapshot(x=>{const r={};x.docs.forEach(d=>{r[d.id]=d.data()});S.rosters=r;if(S.view==="setup"&&!S.dirty)S.draft=null;render()},()=>{});
   let timer=setTimeout(()=>{if(S.state==="connecting"){S.state="slow";render()}},10000);
   const ok=snap=>{if(snap.metadata&&!snap.metadata.fromCache&&S.state!=="live"){S.state="live";clearTimeout(timer);renderHeader()}};

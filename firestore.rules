@@ -22,8 +22,19 @@ service cloud.firestore {
     function isReferee() {
       return isAdmin() || (hasAccess() && get(accessPath()).data.referee == true);
     }
+    function mySchool() {
+      return get(accessPath()).data.get('school', '');
+    }
+    function entryPath(teamId) {
+      return /databases/$(database)/documents/entries/$(teamId);
+    }
+    // A coach manages a team listed against their email, or any entered team from their school.
     function coachesTeam(teamId) {
-      return hasAccess() && teamId in get(accessPath()).data.teams;
+      return hasAccess() && (teamId in get(accessPath()).data.get('teams', [])
+        || (mySchool() != '' && exists(entryPath(teamId)) && get(entryPath(teamId)).data.school == mySchool()));
+    }
+    function entriesOpen() {
+      return get(/databases/$(database)/documents/setup/config).data.get('entriesOpen', false) == true;
     }
     function rostersLocked() {
       return get(/databases/$(database)/documents/setup/config).data.get('rosterLock', false) == true;
@@ -50,6 +61,30 @@ service cloud.firestore {
         && request.resource.data.players.size() <= 30
         && (resource == null || (request.resource.data.team == resource.data.team
                                  && request.resource.data.grade == resource.data.grade));
+      allow delete: if coachesTeam(teamId) && entriesOpen();
+    }
+    // Teams entered by coaches before the draw. Everyone reads the names; a coach adds or removes
+    // their own school's teams while entries are open.
+    match /entries/{teamId} {
+      allow read: if true;
+      allow write: if isAdmin();
+      allow create: if hasAccess() && entriesOpen() && mySchool() != ''
+        && request.resource.data.keys().hasOnly(['grade', 'school', 'name', 'coach', 'ts'])
+        && request.resource.data.school == mySchool()
+        && request.resource.data.coach == email()
+        && request.resource.data.name is string && request.resource.data.name.size() > 0 && request.resource.data.name.size() <= 60
+        && request.resource.data.grade in ['u13b', 'u13g', 'u15b', 'u15g'];
+      allow delete: if hasAccess() && entriesOpen() && mySchool() != '' && resource.data.school == mySchool();
+    }
+    // Players' dates of birth and nationalities. Private: the organiser and that school's coaches only.
+    match /private/{teamId} {
+      allow read: if isAdmin() || coachesTeam(teamId);
+      allow write: if isAdmin();
+      allow create, update: if coachesTeam(teamId) && !rostersLocked()
+        && request.resource.data.keys().hasOnly(['grade', 'team', 'players', 'ts'])
+        && request.resource.data.players is list
+        && request.resource.data.players.size() <= 30;
+      allow delete: if coachesTeam(teamId) && entriesOpen();
     }
     // Game status (live / final): written by referees.
     match /games/{gameId} {
