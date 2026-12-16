@@ -1,0 +1,74 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() {
+      return request.auth != null && request.auth.token.email != null;
+    }
+    function email() {
+      return request.auth.token.email.lower();
+    }
+    // Organisers who may change teams, fixtures, settings and access.
+    function isAdmin() {
+      return signedIn() && email() in ['dallen.olson@gmail.com', 'aldar-claude@gemsclaude.com'];
+    }
+    // Coaches and referees are listed by the organiser in /access/{email}.
+    // Email confirmation is not required (turned off 7 Dec 2026 so coaches can start straight away).
+    function accessPath() {
+      return /databases/$(database)/documents/access/$(email());
+    }
+    function hasAccess() {
+      return signedIn() && exists(accessPath());
+    }
+    function isReferee() {
+      return isAdmin() || (hasAccess() && get(accessPath()).data.referee == true);
+    }
+    function coachesTeam(teamId) {
+      return hasAccess() && teamId in get(accessPath()).data.teams;
+    }
+    function rostersLocked() {
+      return get(/databases/$(database)/documents/setup/config).data.get('rosterLock', false) == true;
+    }
+
+    // Tournament settings, teams and fixtures: everyone reads, organisers write.
+    match /setup/{doc} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+    // Who is a coach or referee. Private: organisers, and each person reading their own entry.
+    match /access/{userEmail} {
+      allow read: if isAdmin() || (signedIn() && email() == userEmail);
+      allow write: if isAdmin();
+    }
+    // Team lists. Everyone reads (referees pick scorers from them).
+    // A coach can change only their own team's list, and only until lists are locked.
+    match /rosters/{teamId} {
+      allow read: if true;
+      allow write: if isAdmin();
+      allow create, update: if coachesTeam(teamId) && !rostersLocked()
+        && request.resource.data.keys().hasOnly(['grade', 'team', 'players', 'ts'])
+        && request.resource.data.players is list
+        && request.resource.data.players.size() <= 30
+        && (resource == null || (request.resource.data.team == resource.data.team
+                                 && request.resource.data.grade == resource.data.grade));
+    }
+    // Game status (live / final): written by referees.
+    match /games/{gameId} {
+      allow read: if true;
+      allow write: if isReferee();
+    }
+    // Scoring entries (touchdowns, conversions, interceptions).
+    match /events/{eventId} {
+      allow read: if true;
+      allow create: if isReferee()
+        && request.resource.data.keys().hasAll(['gameId', 'side', 'type', 'pts', 'ts'])
+        && request.resource.data.type in ['td', 'pat1', 'pat2', 'int']
+        && request.resource.data.side in ['A', 'B'];
+      allow delete: if isReferee();
+      allow update: if isAdmin();
+    }
+    // Nothing else is readable or writable.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
