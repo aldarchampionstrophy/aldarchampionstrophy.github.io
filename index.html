@@ -408,7 +408,8 @@ function fullPlayers(id,t){const pr=S.priv[id];if(pr&&pr.players)return pr.playe
 function cleanName(s){return String(s||"").trim().replace(/\s+/g," ")}
 function syncPriv(){if(!S.db||!S.authUser)return;
   if(S.isAdmin){if(!S.unsubPrivAll)S.unsubPrivAll=S.db.collection("private").onSnapshot(x=>{const p={};x.docs.forEach(d=>{p[d.id]=d.data()});S.priv=p;render()},()=>{});return}
-  myTeams().forEach(id=>{if(S.privUnsub[id])return;S.privUnsub[id]=S.db.doc("private/"+id).onSnapshot(d=>{S.priv[id]=d.exists?d.data():null;render()},()=>{})})}
+  myTeams().forEach(id=>{if(S.privUnsub[id])return;S.privUnsub[id]=S.db.doc("private/"+id).onSnapshot(d=>{S.priv[id]=d.exists?d.data():null;render()},()=>{
+    delete S.privUnsub[id];S.privTries=S.privTries||{};S.privTries[id]=(S.privTries[id]||0)+1;if(S.privTries[id]<6)setTimeout(syncPriv,1500*S.privTries[id])})})}
 function stopPriv(){Object.values(S.privUnsub||{}).forEach(f=>{try{f()}catch(e){}});S.privUnsub={};if(S.unsubPrivAll){S.unsubPrivAll();S.unsubPrivAll=null}S.priv={}}
 function shuffle(a){a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a}
 // random pools, teams from the same school kept apart where the numbers allow
@@ -653,7 +654,7 @@ function viewTeam(){if(!S.authUser)return viewLogin();const c=cfg();const ids=my
     out+='</section>'});
   return out}
 function markTeamDirty(id){if(!S.teamDirty[id]){S.teamDirty[id]=true;const b=document.querySelector('[data-act="tpsave"][data-id="'+id+'"]');if(b){b.disabled=false;b.textContent="Save team list"}}}
-async function writeTeam(b,id,f,P){const ts=Date.now();
+async function writeTeam(b,id,f,P){const ts=Date.now();S.priv[id]={grade:f.g.key,team:f.t.name,players:P.map(p=>({name:p.name,dob:p.dob,nat:p.nat})),ts};
   b.set(S.db.collection("rosters").doc(id),{grade:f.g.key,team:f.t.name,players:P.map(p=>({n:"",name:p.name})),ts});
   b.set(S.db.collection("private").doc(id),{grade:f.g.key,team:f.t.name,players:P.map(p=>({name:p.name,dob:p.dob,nat:p.nat})),ts})}
 async function movePlayer(from,i,to){const ff=findTeam(from),ft=findTeam(to);if(!ff||!ft||!S.db)return;
