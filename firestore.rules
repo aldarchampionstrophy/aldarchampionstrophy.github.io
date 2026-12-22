@@ -28,10 +28,15 @@ service cloud.firestore {
     function entryPath(teamId) {
       return /databases/$(database)/documents/entries/$(teamId);
     }
-    // A coach manages a team listed against their email, or any entered team from their school.
+    function selfSignup() {
+      return get(accessPath()).data.get('self', false) == true;
+    }
+    // A coach manages a team listed against their email, a team they entered, or (if the organiser
+    // listed them) any entered team from their school. Coaches who signed up themselves get only their own.
     function coachesTeam(teamId) {
       return hasAccess() && (teamId in get(accessPath()).data.get('teams', [])
-        || (mySchool() != '' && exists(entryPath(teamId)) && get(entryPath(teamId)).data.school == mySchool()));
+        || (exists(entryPath(teamId)) && (get(entryPath(teamId)).data.coach == email()
+            || (!selfSignup() && mySchool() != '' && get(entryPath(teamId)).data.school == mySchool()))));
     }
     function entriesOpen() {
       return get(/databases/$(database)/documents/setup/config).data.get('entriesOpen', false) == true;
@@ -49,6 +54,13 @@ service cloud.firestore {
     match /access/{userEmail} {
       allow read: if isAdmin() || (signedIn() && email() == userEmail);
       allow write: if isAdmin();
+      // While entries are open, anyone signed in can set themselves up as a coach (never as a referee).
+      allow create: if signedIn() && email() == userEmail && entriesOpen()
+        && request.resource.data.keys().hasOnly(['name', 'school', 'referee', 'teams', 'self', 'ts'])
+        && request.resource.data.referee == false && request.resource.data.teams.size() == 0
+        && request.resource.data.self == true
+        && request.resource.data.school is string && request.resource.data.school.size() >= 2 && request.resource.data.school.size() <= 80
+        && request.resource.data.name is string && request.resource.data.name.size() <= 80;
     }
     // Team lists. Everyone reads (referees pick scorers from them).
     // A coach can change only their own team's list, and only until lists are locked.
@@ -74,7 +86,8 @@ service cloud.firestore {
         && request.resource.data.coach == email()
         && request.resource.data.name is string && request.resource.data.name.size() > 0 && request.resource.data.name.size() <= 60
         && request.resource.data.grade in ['u13b', 'u13g', 'u15b', 'u15g'];
-      allow delete: if hasAccess() && entriesOpen() && mySchool() != '' && resource.data.school == mySchool();
+      allow delete: if hasAccess() && entriesOpen() && (resource.data.coach == email()
+        || (!selfSignup() && mySchool() != '' && resource.data.school == mySchool()));
     }
     // Players' dates of birth and nationalities. Private: the organiser and that school's coaches only.
     match /private/{teamId} {

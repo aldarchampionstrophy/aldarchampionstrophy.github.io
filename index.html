@@ -386,9 +386,11 @@ function isRef(){return S.isAdmin||!!(S.access&&S.access.referee)}
 function mySchool(){return (S.access&&S.access.school)||""}
 function myTeams(){const a=S.access||{};const ids=new Set(a.teams||[]);const sc=mySchool();const c=cfg();
   if(S.isAdmin){c.grades.forEach(g=>(g.teams||[]).forEach(t=>t.id&&ids.add(t.id)));Object.keys(S.entries).forEach(id=>ids.add(id))}
+  else if(sc&&a.self){const me=myEmail();Object.entries(S.entries).forEach(([id,e])=>{if(e.coach===me)ids.add(id)})}
   else if(sc){Object.entries(S.entries).forEach(([id,e])=>{if(e.school===sc)ids.add(id)})}
   return [...ids].filter(id=>findTeam(id,c))}
-function hasTeamTab(){return !!(S.authUser&&(myTeams().length||mySchool()))}
+function hasTeamTab(){return !!(S.authUser&&(myTeams().length||mySchool()||(S.access===null&&!S.isAdmin&&cfg().entriesOpen)))}
+function knownSchools(){const set=new Set((cfg().schools||[]).filter(Boolean));Object.values(S.entries).forEach(e=>e.school&&set.add(e.school));Object.values(S.accessAll||{}).forEach(a=>a&&a.school&&set.add(a.school));return [...set].sort()}
 function findTeam(id,c){c=c||cfg();for(let gi=0;gi<c.grades.length;gi++){const ts=c.grades[gi].teams||[];const ti=ts.findIndex(t=>t.id===id);if(ti>=0)return{gi,ti,g:c.grades[gi],t:ts[ti],inDraw:true}}
   const e=S.entries&&S.entries[id];if(e){const gi=c.grades.findIndex(g=>g.key===e.grade);if(gi>=0)return{gi,ti:-1,g:c.grades[gi],t:{id,name:e.name,school:e.school},inDraw:false}}return null}
 /* ---------- players: date of birth and nationality ---------- */
@@ -605,9 +607,17 @@ function viewAccount(){let out='<section class="card stack">'+acctHead("Your acc
   if(S.access===undefined)out+='<div class="muted">Checking your access…</div>';
   else if(myTeams().length)out+='<div>You can manage <b>'+myTeams().length+(myTeams().length>1?' teams':' team')+'</b>.</div><div><button class="btn primary" data-act="view" data-v="team">Go to My Team</button></div>';
   else if(mySchool())out+='<div>You\'re set up as a coach for <b>'+esc(mySchool())+'</b>.</div><div><button class="btn primary" data-act="view" data-v="team">Go to My Team to enter your teams</button></div>';
+  else if(cfg().entriesOpen&&!S.isAdmin)out+='<div>Coaching a team? Set yourself up as a coach and enter your teams.</div><div><button class="btn primary" data-act="view" data-v="team">Set up as a coach</button></div>';
   else out+='<div class="muted">This email isn\'t linked to a team or a referee role yet. Ask the tournament organiser to add <b>'+esc(S.authUser.email||"")+'</b> as a coach or referee, then come back to this page.</div>';
   return out+'</section>'}
 function viewTeam(){if(!S.authUser)return viewLogin();const c=cfg();const ids=myTeams();const sc=mySchool();
+  if(S.access===null&&!S.isAdmin){const sch=knownSchools();
+    return '<section class="card stack">'+acctHead("Set up as a coach")+
+      (c.entriesOpen?'<div class="small muted">Tell us who you are and which school you coach. You can then enter your teams and players.</div>'+
+      '<label class="f">Your name<input id="regName" maxlength="80" autocomplete="name"></label>'+
+      '<label class="f">School<input id="regSchool" maxlength="80" list="schoolList" placeholder="Start typing your school"></label><datalist id="schoolList">'+sch.map(x=>'<option value="'+esc(x)+'">').join("")+'</datalist>'+
+      '<div class="small muted">Pick your school from the list if it\'s there, so all its teams line up together.</div>'+
+      '<div><button class="btn primary" data-act="register">Continue</button></div>':'<div class="muted">Team entries are closed. Contact the organiser if you need to enter a team.</div>')+'</section>'}
   let out='<section class="card stack">'+acctHead("My Team")+verifyNotice()+
     (c.rosterLock?'<div class="notice">Team lists are locked by the organiser. Contact them if you need a change.</div>':'<div class="small muted">Every player needs a <b>name</b>, <b>date of birth</b> and <b>nationality</b>. Referees pick the scorer from the names, so use the names players go by. Dates of birth and nationalities are seen only by your school\'s coaches and the organiser.</div>')+'</section>';
   if(sc&&c.entriesOpen){const gk=c.grades.some(g=>g.key===S.newGrade)?S.newGrade:c.grades[0].key;const g=c.grades.find(x=>x.key===gk);
@@ -709,7 +719,7 @@ function draftFrom(){const d=ensureIds(clone(cfg()));const all=S.accessAll||{};
   const refEm={};Object.entries(all).forEach(([em,a])=>{if(a.referee)refEm[a.name||""]=em});const named=new Set();
   const lines=(d.referees||[]).map(n=>{named.add(n);return n+(refEm[n]?", "+refEm[n]:"")});
   Object.entries(all).forEach(([em,a])=>{if(a.referee&&!named.has(a.name||""))lines.push((a.name||"Referee")+", "+em)});
-  d.refLines=lines.join("\n");d.coachLines=Object.entries(all).filter(([em,a])=>a.school).map(([em,a])=>a.school+", "+em).join("\n");d.ageCut=Object.assign({},d.ageCut||{});S.rosterDirty={};return d}
+  d.refLines=lines.join("\n");d.coachLines=Object.entries(all).filter(([em,a])=>a.school&&!a.self).map(([em,a])=>a.school+", "+em).join("\n");d.ageCut=Object.assign({},d.ageCut||{});S.rosterDirty={};return d}
 function viewSetup(){if(!S.draft){S.draft=draftFrom();S.dirty=false}const d=S.draft;S.sig=setupSig(d);
   const fld=(lab,path,val,type,extra)=>'<label class="f">'+lab+'<input data-bind="'+path+'" type="'+(type||"text")+'" value="'+esc(val)+'"'+(extra||"")+'></label>';
   let out='<div class="notice">Changes here are saved for everyone when you press <b>Save setup</b>. Lock in the number of teams per grade before game day: changing it rebuilds that grade\'s fixtures.</div>'+
@@ -731,7 +741,8 @@ function viewSetup(){if(!S.draft){S.draft=draftFrom();S.dirty=false}const d=S.dr
     '<label class="row"><input type="checkbox" data-bind="entriesOpen" style="width:auto"'+(d.entriesOpen?' checked':'')+'> <b>Team entries open</b>: coaches can add and remove their school\'s teams</label>'+
     '<label class="row"><input type="checkbox" data-bind="rosterLock" style="width:auto"'+(d.rosterLock?' checked':'')+'> <b>Lock team lists</b>: coaches can no longer change their players</label>'+
     '<label class="f">Coaches: one per line, school then email<textarea data-list="coaches" rows="6" placeholder="Yasmina British Academy, coach@school.ae&#10;Al Bateen Academy, pe@school.ae">'+esc(d.coachLines||"")+'</textarea></label>'+
-    '<div class="small muted">Spell each school the same way on every line: coaches with the same school share its teams. Send coaches this link: <b>'+esc(site)+'#ref</b>. They choose <i>Create an account</i> with their email, then use <b>My Team</b> to enter teams and players.</div>'+
+    '<div class="small muted">Optional: coaches listed here share all of their school\'s teams. Any coach can also sign up themselves while entries are open: send them <b>'+esc(site)+'#ref</b>; they choose <i>Create an account</i>, set up as a coach, and enter their teams. Self sign-ups only see the teams they enter.</div>'+
+    (()=>{const selfs=Object.entries(S.accessAll||{}).filter(([e,a])=>a&&a.self);return selfs.length?'<h3>Coaches who signed up themselves</h3><div class="small">'+selfs.map(([e,a])=>esc(a.name||"")+' <span class="muted">· '+esc(e)+' · '+esc(a.school||"")+'</span>').join("<br>")+'</div><div class="small muted">They can manage only the teams they entered. To give one access to all their school\'s teams, add them to the coach list above.</div>':''})()+
     '<h3>Age groups</h3><div class="small muted">Players born <b>before</b> these dates are flagged as over age. Coaches see a warning but can still save. Leave blank for no check.</div><div class="grid">'+
     gs.map(g=>fld(esc(g.name)+": born on or after","ageCut."+g.key,(d.ageCut||{})[g.key]||"","date")).join("")+'</div>'+
     '<h3>Entered teams</h3>'+gs.map(g=>{const rs=recs.filter(r=>r.g.key===g.key);const wait=rs.filter(r=>!r.inDraw).length;
@@ -791,8 +802,8 @@ async function saveSetup(){const d=S.draft,db=S.db;const em=e=>String(e||"").tri
     if(S.rosterDirty[t.id]||(!r&&(t.players||[]).length))await db.collection("rosters").doc(t.id).set({grade:g.key,team:t.name,players:t.players||[],ts:Date.now()});
     else if(r&&(r.team!==t.name||r.grade!==g.key))await db.collection("rosters").doc(t.id).set({grade:g.key,team:t.name,players:r.players||[],ts:r.ts||Date.now()})}
   const cur=S.accessAll||{};const norm=a=>JSON.stringify([a&&a.name||"",!!(a&&a.referee),(a&&a.teams||[]).slice().sort(),a&&a.school||""]);
-  for(const [e,a] of Object.entries(acc))if(norm(cur[e])!==norm(a))await db.collection("access").doc(e).set(a);
-  for(const e of Object.keys(cur))if(!acc[e])await db.collection("access").doc(e).delete();
+  for(const [e,a] of Object.entries(acc))if(norm(cur[e])!==norm(a)||(cur[e]&&cur[e].self))await db.collection("access").doc(e).set(a);
+  for(const e of Object.keys(cur))if(!acc[e]&&!(cur[e]&&cur[e].self))await db.collection("access").doc(e).delete();
   const keep=new Set();d.grades.forEach(g=>(g.teams||[]).forEach(t=>keep.add(t.id)));
   for(const g of cfg().grades)for(const t of (g.teams||[]))if(t.id&&!keep.has(t.id)&&S.entries[t.id])await db.collection("entries").doc(t.id).delete();
   const pub=clone(d);delete pub.refLines;delete pub.coachLines;pub.entriesOpen=!!d.entriesOpen;pub.referees=refs;pub.rosterLock=!!d.rosterLock;pub.grades.forEach(g=>(g.teams||[]).forEach(t=>{delete t.coachEmails;delete t.players}));
@@ -848,6 +859,10 @@ document.addEventListener("click",async ev=>{const el=ev.target.closest("[data-a
   else if(a==="tprm"){const id=el.dataset.id;S.teamDraft[id].splice(+el.dataset.i,1);S.teamDirty[id]=true;render(true)}
   else if(a==="tpsave"){el.disabled=true;el.textContent="Saving…";await saveTeam(el.dataset.id)}
   else if(a==="tpl"){teamTemplate(el.dataset.id)}
+  else if(a==="register"){const name=cleanName($("#regName").value),raw=cleanName($("#regSchool").value);
+    if(!name){toast("Enter your name.");return}if(raw.length<2){toast("Enter your school.");return}
+    const school=knownSchools().find(x=>x.toLowerCase()===raw.toLowerCase())||raw;el.disabled=true;el.textContent="Saving…";
+    try{await S.db.collection("access").doc(myEmail()).set({name,school,referee:false,teams:[],self:true,ts:Date.now()});toast("You're set up as a coach for "+school+". Now enter your teams.")}catch(e){writeErr(e)}render(true)}
   else if(a==="addentry"){const sc=mySchool();if(!sc||!S.db)return;const c=cfg();const gk=$("#newGrade").value;const g=c.grades.find(x=>x.key===gk);const name=cleanName($("#newName").value);
     if(!g)return;if(!name){toast("Give the team a name.");return}
     const taken=(g.teams||[]).map(t=>t.name).concat(Object.values(S.entries).filter(e=>e.grade===gk).map(e=>e.name)).map(x=>String(x||"").toLowerCase());
