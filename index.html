@@ -403,7 +403,8 @@ function dobParse(v){if(v==null||v==="")return "";if(typeof v==="number"&&window
   if(v instanceof Date&&!isNaN(v))return isoOf(v.getFullYear(),v.getMonth()+1,v.getDate());v=String(v).trim();let m=/^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(v);if(m)return isoOf(+m[1],+m[2],+m[3]);
   m=/^(\d{1,2})[\/.\- ](\d{1,2})[\/.\- ](\d{2}|\d{4})$/.exec(v);if(m){let y=+m[3];if(y<100)y+=2000;return isoOf(y,+m[2],+m[1])}return ""}
 function dobShow(s){if(!s||!/^\d{4}-\d{2}-\d{2}$/.test(s))return "";const [y,m,d]=s.split("-");return d+"/"+m+"/"+y}
-function ageWarn(gkey,dob){const cut=(cfg().ageCut||{})[gkey];if(!cut||!dob)return "";return dob<cut?"Born before "+dobShow(cut)+": over age for this age group":""}
+function ageWarn(gkey,dob){if(!dob)return "";const c=cfg(),lo=(c.ageCut||{})[gkey],hi=(c.ageMax||{})[gkey];
+  if(lo&&dob<lo)return "Born before "+dobShow(lo)+": over age for this age group";if(hi&&dob>hi)return "Born after "+dobShow(hi)+": under age for this age group";return ""}
 function fullPlayers(id,t){const pr=S.priv[id];if(pr&&pr.players)return pr.players.map(p=>({name:p.name||"",dob:p.dob||"",nat:p.nat||""}));return playersOf(t||{id}).map(p=>({name:p.name||"",dob:"",nat:""}))}
 function cleanName(s){return String(s||"").trim().replace(/\s+/g," ")}
 function syncPriv(){if(!S.db||!S.authUser)return;
@@ -445,7 +446,7 @@ function readTeamSheet(buf){if(!window.XLSX)throw new Error("the spreadsheet rea
 function exportPlayers(){if(!window.XLSX){toast("The spreadsheet tool didn't load. Refresh and try again.");return}
   const rows=[["Age group","Team","School","In draw","Player name","Date of birth","Nationality","Age check"]];
   teamRecs().forEach(r=>{const ps=fullPlayers(r.id,{id:r.id});if(!ps.length)rows.push([r.g.name,r.name,r.school,r.inDraw?"Yes":"No","(no players)","","",""]);
-    ps.forEach(p=>rows.push([r.g.name,r.name,r.school,r.inDraw?"Yes":"No",p.name,dobShow(p.dob),p.nat,ageWarn(r.g.key,p.dob)?"Over age":(!p.dob||!p.nat?"Details missing":"")]))});
+    ps.forEach(p=>rows.push([r.g.name,r.name,r.school,r.inDraw?"Yes":"No",p.name,dobShow(p.dob),p.nat,ageWarn(r.g.key,p.dob)?(/under/.test(ageWarn(r.g.key,p.dob))?"Under age":"Over age"):(!p.dob||!p.nat?"Details missing":"")]))});
   const ws=XLSX.utils.aoa_to_sheet(rows);ws["!cols"]=[{wch:12},{wch:30},{wch:30},{wch:8},{wch:28},{wch:14},{wch:24},{wch:16}];
   const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,"Players");XLSX.writeFile(wb,xlsxName((cfg().event.name||"Tournament")+" players")+".xlsx")}
 function ensureIds(d){d.grades.forEach(g=>(g.teams||[]).forEach(t=>{if(!t.id)t.id=g.key+"-"+(String(t.name||"team").toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"").slice(0,24)||"team")+"-"+Math.random().toString(36).slice(2,6)}));return d}
@@ -639,7 +640,7 @@ function viewTeam(){if(!S.authUser)return viewLogin();const c=cfg();const ids=my
     const miss=P.filter(p=>cleanName(p.name)&&(!dobParse(p.dob)||!natMatch(p.nat))).length;const over=P.filter(p=>ageWarn(f.g.key,dobParse(p.dob))).length;
     out+='<section class="card stack"><div class="row between"><div><h2>'+esc(f.t.name)+'</h2><div class="small muted">'+esc(f.g.name)+(f.t.school?' · '+esc(f.t.school):'')+(f.inDraw?'':' · entered, not yet in the draw')+'</div></div><span class="pill">'+P.length+' player'+(P.length===1?'':'s')+'</span></div>';
     if(miss)out+='<div class="notice small"><b>'+miss+' player'+(miss>1?'s need':' needs')+' a date of birth or nationality.</b> The team list can\'t be saved until every player has both.</div>';
-    if(over)out+='<div class="notice small">'+over+' player'+(over>1?'s are':' is')+' flagged as over age for '+esc(f.g.name)+'. You can still save; the organiser will check.</div>';
+    if(over)out+='<div class="notice small">'+over+' player'+(over>1?'s are':' is')+' flagged as outside the age range for '+esc(f.g.name)+'. You can still save; the organiser will check.</div>';
     out+='<div class="plist">'+(P.length?'<div class="plhead small muted"><span>Player name</span><span>Date of birth</span><span>Nationality</span><span></span></div>'+P.map((p,i)=>{const d=dobParse(p.dob),nt=natMatch(p.nat),w=ageWarn(f.g.key,d);const bad=S.showMiss[id]&&cleanName(p.name)&&(!d||!nt);
         return '<div class="plrow3'+(bad?' bad':'')+'"><input aria-label="Player name" data-tp="'+esc(id)+'|'+i+'|name" value="'+esc(p.name)+'" placeholder="Player name"'+dis+'>'+
         '<input type="date" aria-label="Date of birth for '+esc(p.name||'player')+'" data-tp="'+esc(id)+'|'+i+'|dob" value="'+esc(d)+'" min="2000-01-01" max="'+today+'"'+(S.showMiss[id]&&!d?' aria-invalid="true"':'')+dis+'>'+
@@ -673,7 +674,7 @@ async function saveTeam(id){const f=findTeam(id);if(!f||!S.db)return;
   const nm=P.map(p=>p.name.toLowerCase());const dup=P.find((p,i)=>nm.indexOf(p.name.toLowerCase())!==i);
   if(dup)return fail(dup.name+" is listed twice. Add an initial to tell them apart.");if(P.length>30)return fail("A team can have at most 30 players.");
   try{const b=S.db.batch();writeTeam(b,id,f,P);await b.commit();S.teamDirty[id]=false;S.teamDraft[id]=null;S.showMiss[id]=false;
-    const over=P.filter(p=>ageWarn(f.g.key,p.dob)).length;toast("Team list saved"+(over?" · "+over+" flagged as over age for the organiser to check":""));render(true)}catch(e){writeErr(e);render(true)}}
+    const over=P.filter(p=>ageWarn(f.g.key,p.dob)).length;toast("Team list saved"+(over?" · "+over+" flagged as outside the age range for the organiser to check":""));render(true)}catch(e){writeErr(e);render(true)}}
 function viewConsole(){if(!S.authUser)return viewLogin();if(!isRef())return viewAccount();const x=findGame(S.openGame);
   if(!x)return '<div class="card empty">This game isn\'t in the schedule any more. <button class="btn" data-act="back">Back to games</button></div>';
   const c=cfg();const can=S.db&&S.authUser&&!S.readOnly&&x.ready&&x.status!=="final";
@@ -720,7 +721,7 @@ function draftFrom(){const d=ensureIds(clone(cfg()));const all=S.accessAll||{};
   const refEm={};Object.entries(all).forEach(([em,a])=>{if(a.referee)refEm[a.name||""]=em});const named=new Set();
   const lines=(d.referees||[]).map(n=>{named.add(n);return n+(refEm[n]?", "+refEm[n]:"")});
   Object.entries(all).forEach(([em,a])=>{if(a.referee&&!named.has(a.name||""))lines.push((a.name||"Referee")+", "+em)});
-  d.refLines=lines.join("\n");d.coachLines=Object.entries(all).filter(([em,a])=>a.school&&!a.self).map(([em,a])=>a.school+", "+em).join("\n");d.ageCut=Object.assign({},d.ageCut||{});S.rosterDirty={};return d}
+  d.refLines=lines.join("\n");d.coachLines=Object.entries(all).filter(([em,a])=>a.school&&!a.self).map(([em,a])=>a.school+", "+em).join("\n");d.ageCut=Object.assign({},d.ageCut||{});d.ageMax=Object.assign({},d.ageMax||{});S.rosterDirty={};return d}
 function viewSetup(){if(!S.draft){S.draft=draftFrom();S.dirty=false}const d=S.draft;S.sig=setupSig(d);
   const fld=(lab,path,val,type,extra)=>'<label class="f">'+lab+'<input data-bind="'+path+'" type="'+(type||"text")+'" value="'+esc(val)+'"'+(extra||"")+'></label>';
   let out='<div class="notice">Changes here are saved for everyone when you press <b>Save setup</b>. Lock in the number of teams per grade before game day: changing it rebuilds that grade\'s fixtures.</div>'+
@@ -744,12 +745,12 @@ function viewSetup(){if(!S.draft){S.draft=draftFrom();S.dirty=false}const d=S.dr
     '<label class="f">Coaches: one per line, school then email<textarea data-list="coaches" rows="6" placeholder="Yasmina British Academy, coach@school.ae&#10;Al Bateen Academy, pe@school.ae">'+esc(d.coachLines||"")+'</textarea></label>'+
     '<div class="small muted">Optional: coaches listed here share all of their school\'s teams. Any coach can also sign up themselves while entries are open: send them <b>'+esc(site)+'#ref</b>; they choose <i>Create an account</i>, set up as a coach, and enter their teams. Self sign-ups only see the teams they enter.</div>'+
     (()=>{const selfs=Object.entries(S.accessAll||{}).filter(([e,a])=>a&&a.self);return selfs.length?'<h3>Coaches who signed up themselves</h3><div class="small">'+selfs.map(([e,a])=>esc(a.name||"")+' <span class="muted">· '+esc(e)+' · '+esc(a.school||"")+'</span>').join("<br>")+'</div><div class="small muted">They can manage only the teams they entered. To give one access to all their school\'s teams, add them to the coach list above.</div>':''})()+
-    '<h3>Age groups</h3><div class="small muted">Players born <b>before</b> these dates are flagged as over age. Coaches see a warning but can still save. Leave blank for no check.</div><div class="grid">'+
-    gs.map(g=>fld(esc(g.name)+": born on or after","ageCut."+g.key,(d.ageCut||{})[g.key]||"","date")).join("")+'</div>'+
+    '<h3>Age groups</h3><div class="small muted">Players born outside these dates are flagged as over or under age. Coaches see a warning but can still save. Leave blank for no check.</div><div class="grid">'+
+    gs.map(g=>fld(esc(g.name)+": born on or after","ageCut."+g.key,(d.ageCut||{})[g.key]||"","date")+fld(esc(g.name)+": born on or before","ageMax."+g.key,(d.ageMax||{})[g.key]||"","date")).join("")+'</div>'+
     '<h3>Entered teams</h3>'+gs.map(g=>{const rs=recs.filter(r=>r.g.key===g.key);const wait=rs.filter(r=>!r.inDraw).length;
       return '<div class="stack" style="gap:4px"><div><b>'+esc(g.name)+'</b> · '+rs.length+' team'+(rs.length===1?'':'s')+(wait?' · <b>'+wait+' not yet in the draw</b>':'')+'</div>'+
         (rs.length?'<div class="small">'+rs.map(r=>{const ps=fullPlayers(r.id,{id:r.id});const miss=ps.filter(p=>!p.dob||!p.nat).length;const over=ps.filter(p=>ageWarn(g.key,p.dob)).length;
-          return esc(r.name)+' <span class="muted">('+esc(r.school||"no school")+') · '+ps.length+' players'+(miss?' · '+miss+' missing details':'')+(over?' · '+over+' over age':'')+(r.inDraw?'':' · waiting')+'</span>'}).join("<br>")+'</div>':'')+'</div>'}).join("")+
+          return esc(r.name)+' <span class="muted">('+esc(r.school||"no school")+') · '+ps.length+' players'+(miss?' · '+miss+' missing details':'')+(over?' · '+over+' outside age range':'')+(r.inDraw?'':' · waiting')+'</span>'}).join("<br>")+'</div>':'')+'</div>'}).join("")+
     '<div class="row wrap"><button class="btn" data-act="dlplayers">Download all players</button></div>'+
     '<div class="small muted">Entered teams wait here. Once entries close and the final numbers are known, the tournament format and draw will be set up.</div></section>'}
   out+='<section class="card stack"><h2>Referees</h2><label class="f">One per line: name, then email<textarea data-list="referees" rows="5" placeholder="Ahmed Khan, ahmed@school.ae&#10;Sarah Lee, sarah@school.ae">'+esc(d.refLines||"")+'</textarea></label>'+
