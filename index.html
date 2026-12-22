@@ -93,6 +93,11 @@ h3{font-family:var(--font-d);font-weight:700;font-size:18px;text-transform:upper
 .empty{padding:28px 16px;text-align:center;color:var(--muted)}
 .num{font-variant-numeric:tabular-nums}
 .tablewrap{overflow-x:auto;margin:0 -4px}
+.lbgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:18px}
+.lb{list-style:none;margin:0;padding:0;display:flex;flex-direction:column}.lb li{display:flex;align-items:center;gap:10px;padding:7px 0;border-bottom:1px solid rgba(0,0,0,.08)}
+.lb .rk{flex:0 0 24px;height:24px;border-radius:50%;background:#AA0000;color:#fff;font-weight:800;font-size:12px;display:flex;align-items:center;justify-content:center}
+.lb li:first-child .rk{background:#B3995D}.lb .nm{flex:1;min-width:0;display:flex;flex-direction:column}.lb .nm b{overflow-wrap:anywhere}
+.lb .vl{font-weight:800;font-size:18px;white-space:nowrap}.lb .vl small{font-size:11px;font-weight:600;color:#6B5F57}
 table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
 th{font:700 11.5px var(--font-b);text-transform:uppercase;letter-spacing:.06em;color:var(--muted);text-align:center;padding:8px 6px;border-bottom:2px solid var(--line);white-space:nowrap}
 td{padding:9px 6px;border-bottom:1px solid var(--line);text-align:center;white-space:nowrap}
@@ -251,10 +256,10 @@ function defaultCfg(){return{
 };}
 function lsGet(k){try{return localStorage.getItem(k)}catch(e){return null}}
 function lsSet(k,v){try{localStorage.setItem(k,v)}catch(e){}}
-const VIEWS=["live","scorers","ref","team","setup"];
+const VIEWS=["home","live","scorers","ref","team","setup"];
 const CONF=window.FF_CONFIG||{};const RESETTERS=(CONF.resetAdmins||[]).map(e=>String(e).toLowerCase());const ADMINS=(CONF.admins||[]).map(e=>String(e).toLowerCase());
 const S={db:null,auth:null,authUser:null,loginErr:"",cfg:null,cfgLoaded:false,games:{},events:[],byGame:{},
-  view:VIEWS.includes(location.hash.slice(1))?location.hash.slice(1):"live",
+  view:VIEWS.includes(location.hash.slice(1))?location.hash.slice(1):"home",
   grade:+(lsGet("ff.grade")||0)||0, scorerGrade:"all", isAdmin:false, readOnly:false,
   refName:lsGet("ff.ref")||"", teamPick:lsGet("ff.teampick")||"", follow:(()=>{try{return JSON.parse(lsGet("ff.follow")||"null")}catch(e){return null}})(), refMine:lsGet("ff.mine")!=="0", openGame:null,
   draft:null,dirty:false, state:"connecting", confirm:null,
@@ -461,8 +466,8 @@ function renderHeader(){const c=cfg();
   const conn=$("#conn");const map={connecting:["","Connecting…"],live:["on","Live"],slow:["","Can't reach scores yet"],off:["","Site not connected yet"]};
   const [cls,txt]=map[S.state]||map.connecting;conn.innerHTML='<span class="dot '+cls+'"></span><span>'+esc(txt)+'</span>';
   const refLabel=!S.authUser?"Login":isRef()?"Referee":"Account";
-  const tabs=[["live","Scores & Tables"],["scorers","Top Scorers"],["ref",refLabel]];if(hasTeamTab())tabs.push(["team","My Team"]);if(S.isAdmin)tabs.push(["setup","Setup"]);
-  const short={live:"Scores",scorers:"Scorers",ref:refLabel,team:"My Team",setup:"Setup"};
+  const tabs=[["home","Home"],["live","Scores & Tables"],["scorers","Top Scorers"],["ref",refLabel]];if(hasTeamTab())tabs.push(["team","My Team"]);if(S.isAdmin)tabs.push(["setup","Setup"]);
+  const short={home:"Home",live:"Scores",scorers:"Scorers",ref:refLabel,team:"My Team",setup:"Setup"};
   $("#tabs").innerHTML=tabs.map(([k,l])=>'<button class="tab" data-act="view" data-v="'+k+'"'+(S.view===k?' aria-current="page"':'')+'><span class="tl">'+l+'</span><span class="ts" aria-hidden="true">'+short[k]+'</span></button>').join("")}
 function render(force){renderHeader();
   if(S.view==="setup"&&!S.isAdmin)S.view="live";
@@ -470,7 +475,8 @@ function render(force){renderHeader();
   if(S.view==="setup"&&S.dirty&&!force)return;
   if(S.view==="team"&&!force&&Object.values(S.teamDirty).some(Boolean))return;
   const m=$("#main");
-  if(S.view==="live")m.innerHTML=viewLive();
+  if(S.view==="home")m.innerHTML=viewHome();
+  else if(S.view==="live")m.innerHTML=viewLive();
   else if(S.view==="scorers")m.innerHTML=viewScorers();
   else if(S.view==="ref")m.innerHTML=S.openGame?viewConsole():viewRefList();
   else if(S.view==="team")m.innerHTML=viewTeam();
@@ -562,6 +568,33 @@ function scorerRows(filter){const c=cfg();const agg={};
     if(e.type==="td")r.td++;else if(e.type==="pat1"||e.type==="pat2")r.conv+=+e.pts||0;
     r.pts+=+e.pts||0});
   return Object.values(agg)}
+function viewHome(){const c=cfg();
+  if(!S.cfgLoaded&&S.state!=="off")return '<div class="empty">Loading the tournament…</div>';
+  const G=allGames(c).filter(x=>x.a&&x.b);const multi=c.grades.length>1;
+  const card=(title,sub,body,more)=>'<section class="card stack"><div class="row between"><h2>'+title+'</h2>'+(more||'')+'</div>'+(sub?'<div class="small muted">'+sub+'</div>':'')+body+'</section>';
+  const list=gs=>'<div class="games">'+gs.sort((a,b)=>(a.time-b.time)||String(a.pitch).localeCompare(String(b.pitch),undefined,{numeric:true})).map(x=>gameRow(x,multi)).join("")+'</div>';
+  const more=v=>'<button class="btn" data-act="view" data-v="'+v+'">'+(v==="live"?'All scores':'All scorers')+'</button>';
+  let out='';
+  if(!G.length){const d=c.event&&c.event.date?new Date(c.event.date+"T00:00:00"):null;const days=d?Math.ceil((d-new Date())/864e5):null;
+    out+=card("Coming soon","",'<div>'+esc(c.event.name||"The tournament")+(d?' is on <b>'+esc(d.toLocaleDateString([],{weekday:"long",day:"numeric",month:"long",year:"numeric"}))+'</b>'+(days>0?' · '+days+' day'+(days===1?'':'s')+' to go':''):'')+'.</div><div class="small muted">Games, results and leaderboards will appear here once the fixtures are published.</div>')}
+  else{
+    const live=G.filter(x=>x.status==="live");
+    out+=card('<span class="pill live">Live</span> Live games',live.length?'':'',live.length?list(live):'<div class="muted small">No games are being played right now.</div>',live.length?more("live"):'');
+    const fin=G.filter(x=>x.status==="final");const lastT=fin.length?Math.max(...fin.map(x=>x.time)):null;
+    out+=card("Latest results",fin.length?'Games that started at '+esc(fmtT(lastT)):'',fin.length?list(fin.filter(x=>x.time===lastT)):'<div class="muted small">No results yet.</div>',fin.length?more("live"):'');
+    const up=G.filter(x=>x.status!=="live"&&x.status!=="final");const nextT=up.length?Math.min(...up.map(x=>x.time)):null;
+    out+=card("Upcoming games",up.length?'Next games at '+esc(fmtT(nextT)):'',up.length?list(up.filter(x=>x.time===nextT)):'<div class="muted small">No more games scheduled.</div>')}
+  const rows=scorerRows("all");const gname=k=>(c.grades.find(g=>g.key===k)||{}).name||k;
+  const board=(title,list,val,unit)=>'<div class="stack" style="gap:6px"><h3 style="margin:0">'+title+'</h3>'+(list.length?'<ol class="lb">'+list.slice(0,5).map((r,i)=>'<li><span class="rk">'+(i+1)+'</span><span class="nm"><b>'+esc(r.name)+'</b><span class="small muted">'+esc(r.team)+(multi&&r.grade?' · '+esc(gname(r.grade)):'')+'</span></span><span class="vl">'+val(r)+'<small> '+unit+'</small></span></li>').join("")+'</ol>':'<div class="muted small">None yet.</div>')+'</div>';
+  const td=rows.filter(r=>r.td>0).sort((a,b)=>(b.td-a.td)||(b.pts-a.pts));
+  const xp=rows.filter(r=>r.conv>0).sort((a,b)=>(b.conv-a.conv)||(b.td-a.td));
+  const pts=rows.filter(r=>r.pts>0).sort((a,b)=>(b.pts-a.pts)||(b.td-a.td));
+  const tm={};G.filter(x=>x.status==="final"||x.status==="live").forEach(x=>{[[x.a,x.sa],[x.b,x.sb]].forEach(([n,p])=>{const k=x.gi+"|"+n;const r=tm[k]||(tm[k]={name:n,team:"",grade:c.grades[x.gi].key,pts:0});r.pts+=+p||0})});
+  const teams=Object.values(tm).filter(r=>r.pts>0).sort((a,b)=>b.pts-a.pts).map(r=>Object.assign({},r,{team:gname(r.grade)}));
+  out+='<section class="card stack"><div class="row between"><h2>Leaderboards</h2>'+(rows.length?more("scorers"):'')+'</div><div class="lbgrid">'+
+    board("Most touchdowns",td,r=>r.td,"TD")+board("Most points",pts,r=>r.pts,"pts")+board("Most extra points",xp,r=>r.conv,"pts")+
+    board("Top-scoring teams",teams.map(r=>Object.assign({},r,{grade:""})),r=>r.pts,"pts")+'</div></section>';
+  return out}
 function viewScorers(){const c=cfg();const gname=k=>(c.grades.find(g=>g.key===k)||{}).name||k;
   const chips='<div class="chips" role="group" aria-label="Grade"><button class="chip" data-act="sgrade" data-g="all" aria-pressed="'+(S.scorerGrade==="all")+'">All grades</button>'+
     c.grades.map(g=>'<button class="chip" data-act="sgrade" data-g="'+g.key+'" aria-pressed="'+(S.scorerGrade===g.key)+'">'+esc(g.name)+'</button>').join("")+'</div>';
