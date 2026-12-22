@@ -481,7 +481,6 @@ function render(force){renderHeader();
   else if(S.view==="ref")m.innerHTML=S.openGame?viewConsole():viewRefList();
   else if(S.view==="team")m.innerHTML=viewTeam();
   else if(S.view==="setup")m.innerHTML=viewSetup();
-  if(S.demo)m.insertAdjacentHTML("afterbegin",'<div class="notice"><b>Preview only.</b> This shows results from the GEMS Champions Trophy (player names replaced) so you can see how the site looks during a tournament. Nothing here is real Aldar data. <a href="./">Back to the live site</a></div>');
   if(S.sheet)renderSheet()}
 
 function statusPill(x){return x.status==="live"?'<span class="pill live">Live</span>':x.status==="final"?'<span class="pill final">Final</span>':'<span class="pill">'+esc(fmtT(x.time))+'</span>'}
@@ -954,9 +953,6 @@ window.addEventListener("hashchange",()=>{const v=location.hash.slice(1);if(VIEW
 
 /* ---------- data ---------- */
 async function start(){render(true);
-  if(/[?&]demo\b/.test(location.search)){S.demo=true;try{const d=await (await fetch("demo-gems.json",{cache:"no-store"})).json();
-      S.cfg=Object.assign(defaultCfg(),d.c);S.games=d.g;S.events=d.e;const by={};S.events.forEach(e=>{(by[e.gameId]=by[e.gameId]||[]).push(e)});S.byGame=by}catch(e){}
-    S.cfgLoaded=true;S.state="demo";render(true);return}
   if(!window.firebase||!CONF.firebase||!CONF.firebase.apiKey||/PASTE/.test(CONF.firebase.apiKey)){S.state="off";S.cfgLoaded=true;render(true);return}
   firebase.initializeApp(CONF.firebase);S.auth=firebase.auth();S.db=firebase.firestore();const db=S.db;
   S.auth.onAuthStateChanged(u=>{S.authUser=u||null;S.loginErr="";S.readOnly=false;S.teamDraft={};S.teamDirty={};
